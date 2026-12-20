@@ -253,7 +253,7 @@
     if (tasks.some(t => !t.ms || !state.projects.find(p => p.n === t.ms))) lanes.push({ n: 0, title: "No project", goal: "", lead: "", open: true, icon: "📥" });
     const filtering = state.person || state.q || state.onlyBlocked;
     const cols = STATUSES.filter(s => s.key !== "done");
-    let html = "";
+    let html = `<div class="lanebar"><button class="linkbtn" id="exp-all">Expand all</button> · <button class="linkbtn" id="col-all">Collapse all</button> · <button class="linkbtn" id="auto-all">Show only projects with open tasks</button></div>`;
     let lastGroup = null;
     lanes.forEach(p => {
       if (p.n && p.group !== lastGroup && !filtering) { html += `<h3 class="ghead">${esc(p.group)}</h3>`; lastGroup = p.group; }
@@ -319,10 +319,14 @@
       localStorage.setItem("diymhq.collapsed", JSON.stringify(state.collapsed)); renderBoard();
     }));
     root.querySelectorAll("[data-opendone]").forEach(b => b.addEventListener("click", () => { const k = b.dataset.opendone; state.openDone[k] = !state.openDone[k]; renderBoard(); }));
+    $("#exp-all").onclick = () => { state.projects.forEach(p => (state.collapsed[p.n] = 0)); state.collapsed[0] = 0; saveCol(); };
+    $("#col-all").onclick = () => { state.projects.forEach(p => (state.collapsed[p.n] = 1)); state.collapsed[0] = 1; saveCol(); };
+    $("#auto-all").onclick = () => { state.collapsed = {}; saveCol(); };
     root.querySelectorAll("[data-mv]").forEach(b => b.addEventListener("click", () => moveProject(Number(b.dataset.mv), Number(b.dataset.dir))));
     root.querySelectorAll("[data-proj]").forEach(b => b.addEventListener("click", () => openProject(Number(b.dataset.proj))));
   }
 
+  function saveCol() { localStorage.setItem("diymhq.collapsed", JSON.stringify(state.collapsed)); renderBoard(); }
   const byN = n => state.tasks.find(t => t.n === n);
 
   function renderPeople() {

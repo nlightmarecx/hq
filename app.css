@@ -298,3 +298,5 @@ table.data td.n, table.data th.n { text-align: right; font-variant-numeric: tabu
 .mv { display: inline-flex; gap: 2px; }
 .mv button { border: 0; background: none; cursor: pointer; color: var(--text-3); font-size: 10px; padding: 4px 5px; border-radius: 6px; }
 .mv button:hover { background: var(--col); color: var(--text); }
+
+.lanebar { font-size: 12px; color: var(--text-3); text-align: right; margin-bottom: -6px; }
