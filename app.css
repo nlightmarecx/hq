@@ -250,3 +250,17 @@ table.data td.n, table.data th.n { text-align: right; font-variant-numeric: tabu
 .prow .pn { width: 150px; flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .prow .pv { width: 40px; text-align: right; color: var(--text-2); font-variant-numeric: tabular-nums; }
 #view-board { overflow-x: auto; }
+
+/* Column labels inside every project */
+.chead { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; padding: 2px 4px 8px; }
+.chead .count { margin-left: auto; font-weight: 600; }
+.lane .column { border-top: 3px solid; }
+.lane .st-todo { background: #eef4fc; border-color: var(--s-todo); }
+.lane .st-todo .chead { color: #1b64be; }
+.lane .st-doing { background: #fdf1ea; border-color: var(--s-doing); }
+.lane .st-doing .chead { color: #b4501a; }
+.lane .st-review { background: #e9f7f3; border-color: var(--s-review); }
+.lane .st-review .chead { color: #00795f; }
+.lane .st-done { background: #eef6ef !important; border-color: var(--s-done); }
+.lane .st-done .chead { color: var(--s-done); }
+.lanes { max-width: 1700px; }

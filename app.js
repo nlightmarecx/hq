@@ -235,7 +235,7 @@
     if (tasks.some(t => !t.ms || !state.projects.find(p => p.n === t.ms))) lanes.push({ n: 0, title: "No project", goal: "", lead: "", open: true });
     const filtering = state.person || state.q || state.onlyBlocked;
     const cols = STATUSES.filter(s => s.key !== "done");
-    let html = `<div class="lanes-head">${cols.map(s => `<div class="lh"><span class="dot" style="background:${s.color}"></span>${s.label}</div>`).join("")}<div class="lh"><span class="dot" style="background:var(--s-done)"></span>Done</div></div>`;
+    let html = "";
     lanes.forEach(p => {
       const mine = tasks.filter(t => (p.n ? t.ms === p.n : !t.ms || !state.projects.find(x => x.n === t.ms)));
       if (filtering && !mine.length) return;
@@ -257,10 +257,11 @@
         </div>
         ${col ? "" : `<div class="lane-cols">${cols.map(s => {
           const list = sortTasks(open.filter(t => t.status === s.key), s.key);
-          return `<div class="column" data-status="${s.key}" data-ms="${p.n}"><div class="cards">${list.map(cardHtml).join("")}</div></div>`;
+          return `<div class="column st-${s.key}" data-status="${s.key}" data-ms="${p.n}"><div class="chead"><span class="dot" style="background:${s.color}"></span>${s.label}<span class="count">${list.length}</span></div><div class="cards">${list.map(cardHtml).join("")}</div></div>`;
         }).join("")}
-          <div class="column donecol" data-status="done" data-ms="${p.n}">
-            <button class="done-toggle" data-opendone="${p.n}">✓ ${done.length} done ${done.length ? (state.openDone[p.n] ? "· hide" : "· show") : ""}</button>
+          <div class="column donecol st-done" data-status="done" data-ms="${p.n}">
+            <div class="chead"><span class="dot" style="background:var(--s-done)"></span>Done<span class="count">${done.length}</span></div>
+            ${done.length ? `<button class="done-toggle" data-opendone="${p.n}">${state.openDone[p.n] ? "Hide finished tasks" : `Show ${done.length} finished`}</button>` : ""}
             ${state.openDone[p.n] ? `<div class="cards">${done.map(cardHtml).join("")}</div>` : ""}
           </div></div>`}
       </section>`;
