@@ -763,6 +763,16 @@
     const h = location.hash.slice(1); if (["board", "people", "calendar", "insights", "activity", "reports"].includes(h)) state.view = h;
   }
 
+  // Undo a browser zoom-out (Chrome remembers zoom per site). Below 90% zoom the page scales itself back to 100%.
+  function fixZoom() {
+    const base = Number(localStorage.getItem("diymhq.baseDpr")) || 0;
+    let dpr = window.devicePixelRatio || 1;
+    const nominal = base || (dpr >= 0.9 ? dpr : 1);
+    if (!base && dpr >= 0.9) localStorage.setItem("diymhq.baseDpr", dpr);
+    const ratio = dpr / nominal;
+    document.documentElement.style.zoom = ratio < 0.9 ? String(Math.min(1 / ratio, 3)) : "";
+  }
+  fixZoom(); window.addEventListener("resize", fixZoom);
   window.addEventListener("error", e => toast("Something broke: " + e.message, true));
   window.addEventListener("unhandledrejection", e => toast("Something broke: " + (e.reason && e.reason.message || e.reason), true));
   wireGlobal();
