@@ -264,3 +264,6 @@ table.data td.n, table.data th.n { text-align: right; font-variant-numeric: tabu
 .lane .st-done { background: #eef6ef !important; border-color: var(--s-done); }
 .lane .st-done .chead { color: var(--s-done); }
 .lanes { max-width: 1700px; }
+
+.rl { font-size: 10px; font-weight: 800; letter-spacing: .03em; opacity: .75; }
+.chip.on .rl { opacity: .9; }

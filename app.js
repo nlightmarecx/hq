@@ -37,7 +37,8 @@
     return r ? `<span class="av ${cls}" style="background:${r.color}" title="${esc(r.name)} · ${esc(r.role)}">${esc(initials(r.name))}</span>`
              : `<span class="av none ${cls}" title="Unassigned">?</span>`;
   };
-  const firstName = key => ROLE[key] ? ROLE[key].name.split(" ")[0] : "Unassigned";
+  const shortRole = key => ROLE[key] ? ROLE[key].role.split(/[\s&]/)[0] : "";
+  const firstName = key => ROLE[key] ? `${shortRole(key)} · ${ROLE[key].name.split(" ")[0]}` : "Unassigned";
   const ymd = d => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
   const today = () => ymd(new Date());
   const fmtDate = s => { if (!s) return ""; const d = new Date(s + "T00:00:00"); return d.toLocaleDateString(undefined, { day: "numeric", month: "short" }); };
@@ -205,7 +206,7 @@
   function renderPeopleFilter() {
     $("#people-filter").innerHTML =
       `<button class="chip all ${state.person ? "" : "on"}" data-person="">Everyone</button>` +
-      CFG.roles.map(r => `<button class="chip ${state.person === r.key ? "on" : ""}" data-person="${r.key}">${avatar(r.key)}${esc(r.name.split(" ")[0])}</button>`).join("");
+      CFG.roles.map(r => `<button class="chip ${state.person === r.key ? "on" : ""}" data-person="${r.key}">${avatar(r.key)}<b class="rl">${esc(shortRole(r.key))}</b>${esc(r.name.split(" ")[0])}</button>`).join("");
   }
 
   function cardHtml(t) {
@@ -314,7 +315,7 @@
       const last = state.comments.find(c => c.role === r.key);
       const lastAt = [last && last.at, ...mine.map(t => t.updated)].filter(Boolean).sort().pop();
       return `<div class="pcard">
-        <div class="phead">${avatar(r.key, "lg")}<div><div class="pname">${esc(r.name)}</div><div class="prole">${esc(r.role)} · ${esc(r.area)}</div></div></div>
+        <div class="phead">${avatar(r.key, "lg")}<div><div class="pname"><span class="tag" style="margin-right:6px">${esc(r.role)}</span>${esc(r.name)}</div><div class="prole">${esc(r.role)} · ${esc(r.area)}</div></div></div>
         <div class="pnums">
           <div class="pnum"><b>${open.filter(t => t.status === "todo").length}</b><span>To do</span></div>
           <div class="pnum"><b>${doing.length}</b><span>Active</span></div>
@@ -373,13 +374,13 @@
     tasks.filter(t => t.status === "done" && t.closed).forEach(t => { const c = new Date(t.closed); const w = weeks.find(w => c >= w.s && c < w.e); if (w) w.v++; });
     const wk = weeks.map(w => ({ label: w.s.toLocaleDateString(undefined, { day: "numeric", month: "short" }), v: w.v, tip: `Week of ${w.s.toLocaleDateString(undefined, { day: "numeric", month: "short" })}: ${w.v} done` }));
     // workload by person
-    const people = CFG.roles.map(r => ({ key: r.key, name: r.name.split(" ")[0], todo: open.filter(t => t.role === r.key && t.status === "todo").length, doing: open.filter(t => t.role === r.key && t.status === "doing").length, review: open.filter(t => t.role === r.key && t.status === "review").length }))
+    const people = CFG.roles.map(r => ({ key: r.key, name: firstName(r.key), todo: open.filter(t => t.role === r.key && t.status === "todo").length, doing: open.filter(t => t.role === r.key && t.status === "doing").length, review: open.filter(t => t.role === r.key && t.status === "review").length }))
       .filter(p => !state.person || p.key === state.person);
     // average days to finish per person (closed tasks, last 90 days)
     const since = new Date(Date.now() - 90 * DAY).toISOString();
     const cyc = CFG.roles.map(r => {
       const d = tasks.filter(t => t.role === r.key && t.status === "done" && t.closed >= since).map(t => (new Date(t.closed) - new Date(t.created)) / DAY);
-      return { name: r.name, n: d.length, avg: d.length ? d.reduce((a, b) => a + b, 0) / d.length : null };
+      return { name: firstName(r.key), n: d.length, avg: d.length ? d.reduce((a, b) => a + b, 0) / d.length : null };
     }).filter(x => x.n);
 
     $("#view-insights").innerHTML = `
@@ -425,7 +426,7 @@
   }
   function stackChart(people) {
     const keys = [["todo", "To do", "var(--s-todo)"], ["doing", "In progress", "var(--s-doing)"], ["review", "Review", "var(--s-review)"]];
-    const W = 520, row = 26, L = 92, R = 30, H = people.length * row + 8;
+    const W = 520, row = 26, L = 120, R = 30, H = people.length * row + 8;
     const max = niceMax(Math.max(1, ...people.map(p => p.todo + p.doing + p.review)));
     const x = v => (W - L - R) * v / max;
     let s = "";
