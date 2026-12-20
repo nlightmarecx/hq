@@ -4,8 +4,7 @@ window.HQ = {
   repo: "diym-hq",
   roles: [
     { key: "pm",        name: "Akame",            role: "PM",    area: "Project management, reports, task board",        color: "#257de0" },
-    { key: "smm",       name: "Ochago",           role: "SMM",   area: "Social media and creative marketing",            color: "#f47230" },
-    { key: "sales",     name: "Emika",            role: "SALES", area: "Sales",                                          color: "#00a888" },
+    { key: "smm",       name: "Saorise",          role: "SMM & SALES", area: "Social media, marketing and sales",       color: "#f47230" },
     { key: "3d",        name: "Hinata",           role: "3D",    area: "3D design and concept character art",            color: "#6a4ce2" },
     { key: "web",       name: "Kirua",            role: "WEB",   area: "Website and dashboard",                          color: "#1b64be" },
     { key: "app-chess", name: "Shoko Makinohara", role: "APP",   area: "Chessteros app",                                 color: "#c2185b" },
