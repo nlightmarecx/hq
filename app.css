@@ -291,3 +291,10 @@ table.data td.n, table.data th.n { text-align: right; font-variant-numeric: tabu
 .editbox .dnote { margin-top: 8px; }
 
 .picon { font-size: 18px; line-height: 1; align-self: center; }
+
+.ghead { margin: 14px 0 -2px 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-2); font-weight: 800; }
+.lanes > .ghead:first-child { margin-top: 0; }
+
+.mv { display: inline-flex; gap: 2px; }
+.mv button { border: 0; background: none; cursor: pointer; color: var(--text-3); font-size: 10px; padding: 4px 5px; border-radius: 6px; }
+.mv button:hover { background: var(--col); color: var(--text); }

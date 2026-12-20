@@ -138,11 +138,12 @@
       goal: ((d.match(/^Goal:\s*(.+)$/mi) || [])[1] || "").trim().replace(/^to set.*$/i, ""),
       lead: ((d.match(/^Lead:\s*(\S+)/mi) || [])[1] || "").trim(),
       icon: ((d.match(/^Icon:\s*(.+)$/mi) || [])[1] || "📁").trim(),
+      group: ((d.match(/^Group:\s*(.+)$/mi) || [])[1] || "Other").trim(),
       order: Number((d.match(/^Order:\s*(\d+)/mi) || [])[1] || 50),
-      notes: d.split("\n").filter(l => !/^(Goal|Lead|Icon|Order):/i.test(l.trim()) && l.trim() !== "---").join("\n").trim()
+      notes: d.split("\n").filter(l => !/^(Goal|Lead|Icon|Order|Group):/i.test(l.trim()) && l.trim() !== "---").join("\n").trim()
     };
   }
-  const projDesc = p => [`Goal: ${p.goal || "to set"}`, p.lead ? `Lead: ${p.lead}` : "", `Order: ${p.order || 50}`, `Icon: ${p.icon || "📁"}`, p.notes || ""].filter(Boolean).join("\n");
+  const projDesc = p => [`Goal: ${p.goal || "to set"}`, p.lead ? `Lead: ${p.lead}` : "", `Order: ${p.order || 50}`, `Icon: ${p.icon || "📁"}`, `Group: ${p.group || "Other"}`, p.notes || ""].filter(Boolean).join("\n");
   const projName = n => { const p = state.projects.find(p => p.n === n); return p ? p.title : "No project"; };
 
   // ---------- loading ----------
@@ -155,7 +156,8 @@
         if (batch.length < 100) break;
       }
       const ms = await gh(`${REPO}/milestones?state=all&per_page=100&sort=due_on`);
-      state.projects = ms.map(parseProject).sort((a, b) => (a.order - b.order) || (a.n - b.n));
+      const gi = g => { const i = (CFG.groups || []).indexOf(g); return i < 0 ? 999 : i; };
+      state.projects = ms.map(parseProject).sort((a, b) => (gi(a.group) - gi(b.group)) || (a.order - b.order) || (a.n - b.n));
       const feedRaw = all.find(i => i.labels.some(l => (l.name || l) === "feed"));
       state.feedIssue = feedRaw ? feedRaw.number : null;
       state.tasks = all.filter(i => !i.labels.some(l => (l.name || l) === "feed")).map(parseTask);
@@ -210,7 +212,8 @@
     $("#sync").textContent = state.loadedAt ? `Updated ${state.loadedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "";
     renderPeopleFilter();
     const pf = $("#project-filter");
-    pf.innerHTML = `<option value="">All projects</option>` + state.projects.filter(p => p.open).map(p => `<option value="${p.n}" ${String(p.n) === state.project ? "selected" : ""}>${esc(p.icon)} ${esc(p.title)}</option>`).join("");
+    const openP = state.projects.filter(p => p.open);
+    pf.innerHTML = `<option value="">All projects</option>` + [...new Set(openP.map(p => p.group))].map(g => `<optgroup label="${esc(g)}">${openP.filter(p => p.group === g).map(p => `<option value="${p.n}" ${String(p.n) === state.project ? "selected" : ""}>${esc(p.icon)} ${esc(p.title)}</option>`).join("")}</optgroup>`).join("");
     document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b.dataset.view === state.view));
     document.querySelectorAll(".view").forEach(v => (v.hidden = v.id !== "view-" + state.view));
     $("#filters").hidden = state.view === "people";
@@ -251,7 +254,9 @@
     const filtering = state.person || state.q || state.onlyBlocked;
     const cols = STATUSES.filter(s => s.key !== "done");
     let html = "";
+    let lastGroup = null;
     lanes.forEach(p => {
+      if (p.n && p.group !== lastGroup && !filtering) { html += `<h3 class="ghead">${esc(p.group)}</h3>`; lastGroup = p.group; }
       const mine = tasks.filter(t => (p.n ? t.ms === p.n : !t.ms || !state.projects.find(x => x.n === t.ms)));
       if (filtering && !mine.length) return;
       const all = state.tasks.filter(t => !t.closedNotPlanned && (p.n ? t.ms === p.n : false));
@@ -268,6 +273,7 @@
           ${blocked ? `<span class="tag red">${blocked} blocked</span>` : ""}${review ? `<span class="tag green">${review} to review</span>` : ""}
           ${col && !open.length ? `<span class="tag">No open tasks</span>` : col ? `<span class="tag">${open.length} open</span>` : ""}
           ${p.n ? `<span class="prog" title="${doneAll} of ${all.length} tasks done"><span class="bar"><i style="width:${pct}%"></i></span>${doneAll}/${all.length}</span>` : ""}
+          ${p.n && !filtering ? `<span class="mv"><button data-mv="${p.n}" data-dir="-1" title="Move up">▲</button><button data-mv="${p.n}" data-dir="1" title="Move down">▼</button></span>` : ""}
           <button class="col-add" data-add="todo" data-addms="${p.n}" title="Add a task to this project">+</button>
         </div>
         ${col ? "" : `<div class="lane-cols">${cols.map(s => {
@@ -313,6 +319,7 @@
       localStorage.setItem("diymhq.collapsed", JSON.stringify(state.collapsed)); renderBoard();
     }));
     root.querySelectorAll("[data-opendone]").forEach(b => b.addEventListener("click", () => { const k = b.dataset.opendone; state.openDone[k] = !state.openDone[k]; renderBoard(); }));
+    root.querySelectorAll("[data-mv]").forEach(b => b.addEventListener("click", () => moveProject(Number(b.dataset.mv), Number(b.dataset.dir))));
     root.querySelectorAll("[data-proj]").forEach(b => b.addEventListener("click", () => openProject(Number(b.dataset.proj))));
   }
 
@@ -626,6 +633,20 @@
   }
 
   // ---------- projects ----------
+  async function moveProject(n, dir) {
+    const p = state.projects.find(x => x.n === n); if (!p) return;
+    const same = state.projects.filter(x => x.group === p.group && x.open);
+    const i = same.indexOf(p), j = i + dir;
+    if (j < 0 || j >= same.length) { toast(dir < 0 ? "Already at the top of its section" : "Already at the bottom of its section"); return; }
+    [same[i], same[j]] = [same[j], same[i]];
+    const changed = [];
+    same.forEach((x, k) => { if (x.order !== k + 1) { x.order = k + 1; changed.push(x); } });
+    const gi = g => { const q = (CFG.groups || []).indexOf(g); return q < 0 ? 999 : q; };
+    state.projects.sort((a, b) => (gi(a.group) - gi(b.group)) || (a.order - b.order) || (a.n - b.n));
+    renderBoard();
+    try { for (const x of changed) await gh(`${REPO}/milestones/${x.n}`, { method: "PATCH", body: { description: projDesc(x) } }); }
+    catch (e) { toast(e.message, true); load(); }
+  }
   function openProject(n) {
     const p = n ? state.projects.find(x => x.n === n) : { n: 0, title: "", goal: "", lead: "", due: "", notes: "", open: true, icon: "📁", order: 50 };
     if (!p) return;
@@ -637,6 +658,7 @@
           <label for="p-lead">Lead</label><select id="p-lead"><option value="">No lead</option>${CFG.roles.map(r => `<option value="${r.key}" ${p.lead === r.key ? "selected" : ""}>${esc(r.name)} · ${esc(r.role)}</option>`).join("")}</select>
           <label for="p-due">Deadline</label><input type="date" id="p-due" value="${esc(p.due)}">
           <label for="p-icon">Icon</label><input type="url" id="p-icon" value="${esc(p.icon || "📁")}" maxlength="4" style="width:70px;font-size:18px">
+          <label for="p-group">Section</label><select id="p-group">${(CFG.groups || ["Other"]).map(g => `<option ${g === (p.group || "Other") ? "selected" : ""}>${esc(g)}</option>`).join("")}</select>
           <label for="p-order">Position</label><input type="url" id="p-order" value="${esc(p.order || 50)}" style="width:70px" title="1 = top of the board">
         </div>
         <div><div class="hlabel">Notes</div><textarea class="dnote" id="p-notes" placeholder="Key results, links">${esc(p.notes)}</textarea></div>
@@ -646,7 +668,7 @@
     showDrawer();
     ["#p-goal", "#p-icon", "#p-order"].forEach(id => ($(id).type = "text"));
     $("#p-save").onclick = async () => {
-      const u = { ...p, title: $("#p-title").value.trim(), goal: $("#p-goal").value.trim(), lead: $("#p-lead").value, due: $("#p-due").value, notes: $("#p-notes").value.trim(), icon: $("#p-icon").value.trim() || "📁", order: Number($("#p-order").value) || 50 };
+      const u = { ...p, title: $("#p-title").value.trim(), goal: $("#p-goal").value.trim(), lead: $("#p-lead").value, due: $("#p-due").value, notes: $("#p-notes").value.trim(), icon: $("#p-icon").value.trim() || "📁", order: Number($("#p-order").value) || 50, group: $("#p-group").value };
       if (!u.title) { toast("Give the project a name", true); return; }
       const body = { title: u.title, description: projDesc(u), due_on: u.due ? `${u.due}T12:00:00Z` : null };
       try { await gh(n ? `${REPO}/milestones/${n}` : `${REPO}/milestones`, { method: n ? "PATCH" : "POST", body }); closeDrawer(); toast("Saved"); load(); }

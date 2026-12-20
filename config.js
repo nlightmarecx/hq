@@ -2,6 +2,8 @@
 window.HQ = {
   owner: "nlightmarecx",
   repo: "diym-hq",
+  // Project sections on the board, top to bottom. A project joins one with a "Group: <name>" line.
+  groups: ["Marketing & Sales", "Design", "Hardware", "Software", "Company", "Other"],
   roles: [
     { key: "pm",        name: "Akame",            role: "PM",    area: "Project management, reports, task board",        color: "#257de0" },
     { key: "smm",       name: "Emika",            role: "SMM & VIDEO", area: "Social media and video making",            color: "#f47230" },
