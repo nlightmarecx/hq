@@ -92,11 +92,12 @@
     const thread = (body.match(/^Thread:\s*(\S+)/mi) || [])[1] || "";
     const started = (body.match(/^Started:\s*(\S+)/mi) || [])[1] || "";
     const finished = (body.match(/^Finished:\s*(\S+)/mi) || [])[1] || "";
-    const note = body.split("\n").filter(l => !/^(Due|Thread|Started|Finished):/i.test(l.trim()) && l.trim() !== "---").join("\n").trim();
+    const note = body.split("\n").filter(l => !/^(Due|Thread|Started|Finished|Round):/i.test(l.trim()) && l.trim() !== "---").join("\n").trim();
     return {
       n: i.number, title: i.title, ms: i.milestone ? i.milestone.number : 0, url: i.html_url, apiUrl: i.url,
       role: roleLbl ? roleLbl.slice(5) : "", status,
-      blocked: labels.includes("blocked"), high: labels.includes("priority:high"),
+      blocked: labels.includes("blocked"), high: labels.includes("priority:high"), ongoing: labels.includes("ongoing"),
+      round: Number((body.match(/^Round:\s*(\d+)/mi) || [])[1] || 1),
       due, thread, note, labels, comments: i.comments,
       created: started || i.created_at, updated: i.updated_at, closed: i.closed_at ? (finished || i.closed_at) : null,
       extra: body.split("\n").filter(l => /^(Started|Finished):/i.test(l.trim())),
@@ -108,18 +109,20 @@
     if (t.due) lines.push(`Due: ${t.due}`);
     if (t.thread) lines.push(`Thread: ${t.thread}`);
     if (t.extra) lines.push(...t.extra);
+    if (t.ongoing) lines.push(`Round: ${t.round || 1}`);
     if (lines.length && t.note) lines.push("---");
     if (t.note) lines.push(t.note);
     return lines.join("\n");
   }
   function buildLabels(t, keep = []) {
-    const managed = l => l.startsWith("role:") || l.startsWith("status:") || l === "blocked" || l === "priority:high";
+    const managed = l => l.startsWith("role:") || l.startsWith("status:") || l === "blocked" || l === "priority:high" || l === "ongoing";
     const out = keep.filter(l => !managed(l));
     if (t.role) out.push(`role:${t.role}`);
     if (t.status === "doing") out.push("status:doing");
     if (t.status === "review") out.push("status:review");
     if (t.blocked) out.push("blocked");
     if (t.high) out.push("priority:high");
+    if (t.ongoing) out.push("ongoing");
     return out;
   }
   function parseFeed(c) {
@@ -231,9 +234,10 @@
     if (t.blocked) tags.push(`<span class="tag red">Blocked</span>`);
     if (t.high) tags.push(`<span class="tag amber">High priority</span>`);
     if (t.due) tags.push(`<span class="tag ${isLate(t) ? "red" : ""}" title="Due date">${isLate(t) ? "Overdue · " : ""}${esc(fmtDate(t.due))}</span>`);
-    if (t.status === "done" && t.closed) tags.push(`<span class="tag">Done ${esc(ago(t.closed))}</span>`);
+    if (t.ongoing) tags.push(`<span class="tag teal">${t.status === "done" ? `Round ${t.round} done` : `Round ${t.round}`}</span>`);
+    if (t.status === "done" && t.closed && !t.ongoing) tags.push(`<span class="tag">Done ${esc(ago(t.closed))}</span>`);
     if (t.comments) tags.push(`<span title="Comments">💬 ${t.comments}</span>`);
-    return `<div class="card ${t.blocked && t.status !== "done" ? "blocked" : ""} ${t.status === "done" ? "is-done" : ""}" draggable="true" data-n="${t.n}">
+    return `<div class="card ${t.blocked && t.status !== "done" ? "blocked" : ""} ${t.status === "done" ? (t.ongoing ? "is-round" : "is-done") : ""}" draggable="true" data-n="${t.n}">
       <button class="tick ${t.status === "done" ? "done" : ""}" data-tick="${t.n}" title="${t.status === "done" ? "Reopen" : "Mark done"}">✓</button>
       <div class="card-body"><div class="card-title">${esc(t.title)}</div>
       <div class="meta"><span class="who">${avatar(t.role)}${esc(firstName(t.role))}</span>${tags.join("")}</div></div></div>`;
@@ -265,15 +269,16 @@
       const col = p.n in state.collapsed ? !!state.collapsed[p.n] : !open.length;
       const blocked = open.filter(t => t.blocked).length, review = open.filter(t => t.status === "review").length;
       html += `<section class="lane ${col ? "collapsed" : ""}" data-ms="${p.n}">
-        <div class="lane-head">
+        <div class="lane-head" data-toggle="${p.n}">
           <button class="caret" data-collapse="${p.n}" title="${col ? "Expand" : "Collapse"}">${col ? "▸" : "▾"}</button>
-          <div class="ltitle"><span class="picon">${esc(p.icon || "📥")}</span><b ${p.n ? `data-proj="${p.n}"` : ""}>${esc(p.title)}</b>${p.goal ? `<span class="goal">🎯 ${esc(p.goal)}</span>` : p.n ? `<span class="goal muted">No goal set</span>` : ""}</div>
+          <div class="ltitle"><span class="picon">${esc(p.icon || "📥")}</span><b>${esc(p.title)}</b>${p.goal ? `<span class="goal">🎯 ${esc(p.goal)}</span>` : p.n ? `<span class="goal muted">No goal set</span>` : ""}</div>
           ${p.lead ? `<span class="who">${avatar(p.lead)}${esc(firstName(p.lead))}</span>` : ""}
           ${p.due ? `<span class="tag" title="Project deadline">${esc(fmtDate(p.due))}</span>` : ""}
           ${blocked ? `<span class="tag red">${blocked} blocked</span>` : ""}${review ? `<span class="tag green">${review} to review</span>` : ""}
           ${col && !open.length ? `<span class="tag">No open tasks</span>` : col ? `<span class="tag">${open.length} open</span>` : ""}
           ${p.n ? `<span class="prog" title="${doneAll} of ${all.length} tasks done"><span class="bar"><i style="width:${pct}%"></i></span>${doneAll}/${all.length}</span>` : ""}
           ${p.n && !filtering ? `<span class="mv"><button data-mv="${p.n}" data-dir="-1" title="Move up">▲</button><button data-mv="${p.n}" data-dir="1" title="Move down">▼</button></span>` : ""}
+          ${p.n ? `<button class="col-add" data-proj="${p.n}" title="Project settings: goal, lead, icon">✎</button>` : ""}
           <button class="col-add" data-add="todo" data-addms="${p.n}" title="Add a task to this project">+</button>
         </div>
         ${col ? "" : `<div class="lane-cols">${cols.map(s => {
@@ -282,8 +287,11 @@
         }).join("")}
           <div class="column donecol st-done" data-status="done" data-ms="${p.n}">
             <div class="chead"><span class="dot" style="background:var(--s-done)"></span>Done<span class="count">${done.length}</span></div>
-            ${done.length ? `<button class="done-toggle" data-opendone="${p.n}">${state.openDone[p.n] ? "Hide finished tasks" : `Show ${done.length} finished`}</button>` : ""}
-            ${state.openDone[p.n] ? `<div class="cards">${done.map(cardHtml).join("")}</div>` : ""}
+            <div class="drow"><div class="dlabel" title="Finished for this round; it will come back as a new round">Done for now</div>
+              <div class="cards">${done.filter(t => t.ongoing).map(cardHtml).join("") || `<div class="empty small">Nothing</div>`}</div></div>
+            <div class="drow"><div class="dlabel">Finished &amp; archived</div>
+              ${done.some(t => !t.ongoing) ? `<button class="done-toggle" data-opendone="${p.n}">${state.openDone[p.n] ? "Hide" : `Show ${done.filter(t => !t.ongoing).length}`}</button>` : `<div class="empty small">Nothing</div>`}
+              ${state.openDone[p.n] ? `<div class="cards">${done.filter(t => !t.ongoing).map(cardHtml).join("")}</div>` : ""}</div>
           </div></div>`}
       </section>`;
     });
@@ -314,8 +322,9 @@
       });
     });
     root.querySelectorAll("[data-add]").forEach(b => b.addEventListener("click", () => openNew(b.dataset.add, Number(b.dataset.addms) || 0)));
-    root.querySelectorAll("[data-collapse]").forEach(b => b.addEventListener("click", () => {
-      const k = b.dataset.collapse; const lane = b.closest(".lane"); state.collapsed[k] = lane.classList.contains("collapsed") ? 0 : 1;
+    root.querySelectorAll("[data-toggle]").forEach(h => h.addEventListener("click", e => {
+      if (e.target.closest("[data-add],[data-proj],[data-mv]")) return;
+      const k = h.dataset.toggle; const lane = h.closest(".lane"); state.collapsed[k] = lane.classList.contains("collapsed") ? 0 : 1;
       localStorage.setItem("diymhq.collapsed", JSON.stringify(state.collapsed)); renderBoard();
     }));
     root.querySelectorAll("[data-opendone]").forEach(b => b.addEventListener("click", () => { const k = b.dataset.opendone; state.openDone[k] = !state.openDone[k]; renderBoard(); }));
@@ -528,12 +537,15 @@
 
   // ---------- task changes ----------
   async function setStatus(t, status, ms) {
-    const prev = t.status, prevMs = t.ms; t.status = status; if (ms !== undefined) t.ms = ms; if (status === "done") { t.closed = new Date().toISOString(); t.blocked = false; }
+    const prev = t.status, prevMs = t.ms; t.status = status; if (ms !== undefined) t.ms = ms;
+    const newRound = t.ongoing && prev === "done" && status !== "done";
+    if (newRound) t.round = (t.round || 1) + 1; if (status === "done") { t.closed = new Date().toISOString(); t.blocked = false; }
     render();
     try {
       const body = { labels: buildLabels(t, t.labels), state: status === "done" ? "closed" : "open" };
       if (status === "done") body.state_reason = "completed";
       if (ms !== undefined && ms !== prevMs) body.milestone = ms || null;
+      if (newRound) body.body = buildBody(t);
       const res = await gh(`${REPO}/issues/${t.n}`, { method: "PATCH", body });
       Object.assign(t, parseTask(res));
       toast(status === "done" ? "Marked done" : `Moved to ${STATUSES.find(s => s.key === status).label}`);
@@ -550,12 +562,13 @@
       <label for="f-status">Status</label><select id="f-status">${STATUSES.map(s => `<option value="${s.key}" ${t.status === s.key ? "selected" : ""}>${s.label}</option>`).join("")}</select>
       <label for="f-due">Due date</label><input type="date" id="f-due" value="${esc(t.due)}">
       <label>Flags</label><div><label class="toggle"><input type="checkbox" id="f-blocked" ${t.blocked ? "checked" : ""}> Blocked</label>&nbsp;&nbsp;&nbsp;<label class="toggle"><input type="checkbox" id="f-high" ${t.high ? "checked" : ""}> High priority</label></div>
+      <label>Ongoing</label><div><label class="toggle"><input type="checkbox" id="f-ongoing" ${t.ongoing ? "checked" : ""}> Done in rounds, never fully finished</label> &nbsp; Round <input type="number" id="f-round" min="1" value="${t.round || 1}" style="width:56px"></div>
       <label for="f-thread">Claude thread</label><input type="url" id="f-thread" value="${esc(t.thread)}" placeholder="https://claude.ai/...">
     </div>
     <div><div class="hlabel">Notes</div><textarea class="dnote" id="f-note" placeholder="What needs to happen, links, results">${esc(t.note)}</textarea></div>`;
   }
   function readFields(t) {
-    return { ...t, ms: Number($("#f-ms").value), title: $("#f-title").value.trim(), role: $("#f-role").value, status: $("#f-status").value, due: $("#f-due").value, blocked: $("#f-blocked").checked, high: $("#f-high").checked, thread: $("#f-thread").value.trim(), note: $("#f-note").value.trim() };
+    return { ...t, ms: Number($("#f-ms").value), title: $("#f-title").value.trim(), role: $("#f-role").value, status: $("#f-status").value, due: $("#f-due").value, blocked: $("#f-blocked").checked, high: $("#f-high").checked, ongoing: $("#f-ongoing").checked, round: Number($("#f-round").value) || 1, thread: $("#f-thread").value.trim(), note: $("#f-note").value.trim() };
   }
 
   function openNew(status = "todo", ms = Number(state.project) || 0) {
@@ -582,7 +595,7 @@
     const t = byN(n); if (!t) return;
     const d = $("#drawer");
     const st = STATUSES.find(x => x.key === t.status), proj = state.projects.find(p => p.n === t.ms);
-    d.innerHTML = `<div class="dhead"><span class="num">#${t.n}</span><span class="spill" style="background:${st.color}">${st.label}</span>${t.blocked ? `<span class="tag red">Blocked</span>` : ""}<button class="btn ghost icon" id="d-close" style="margin-left:auto">✕</button></div>
+    d.innerHTML = `<div class="dhead"><span class="num">#${t.n}</span><span class="spill" style="background:${st.color}">${st.label}</span>${t.blocked ? `<span class="tag red">Blocked</span>` : ""}${t.ongoing ? `<span class="tag teal">Round ${t.round}</span>` : ""}<button class="btn ghost icon" id="d-close" style="margin-left:auto">✕</button></div>
       <div class="dbody">
         <h2 class="vtitle">${esc(t.title)}</h2>
         <div class="facts">
@@ -722,6 +735,8 @@
     const h = location.hash.slice(1); if (["board", "people", "calendar", "insights", "activity"].includes(h)) state.view = h;
   }
 
+  window.addEventListener("error", e => toast("Something broke: " + e.message, true));
+  window.addEventListener("unhandledrejection", e => toast("Something broke: " + (e.reason && e.reason.message || e.reason), true));
   wireGlobal();
   if (state.token) start(); else showSetup();
 })();

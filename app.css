@@ -300,3 +300,12 @@ table.data td.n, table.data th.n { text-align: right; font-variant-numeric: tabu
 .mv button:hover { background: var(--col); color: var(--text); }
 
 .lanebar { font-size: 12px; color: var(--text-3); text-align: right; margin-bottom: -6px; }
+
+.lane-head { cursor: pointer; border-radius: 10px; margin: -4px -6px 0; padding: 4px 6px 10px; }
+.lane-head:hover { background: #f7f8fa; }
+.lane.collapsed .lane-head { padding-bottom: 4px; }
+.tag.teal { background: #e0f2f5; color: #0e7490; font-weight: 600; }
+.drow { background: rgba(255,255,255,.55); border-radius: 8px; padding: 6px; margin-bottom: 8px; }
+.dlabel { font-size: 11px; font-weight: 700; color: var(--text-2); margin: 0 0 6px 2px; }
+.empty.small { padding: 4px; text-align: left; font-size: 12px; }
+.card.is-round .card-title { color: var(--text); }
