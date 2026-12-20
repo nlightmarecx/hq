@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>DIYM HQ</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23191919'/%3E%3Ctext x='16' y='22' font-size='16' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='700'%3EHQ%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="setup" class="setup" hidden></div>
+
+<div id="app" hidden>
+  <header class="top">
+    <div class="brand"><span class="logo">HQ</span><span>DIYM HQ</span></div>
+    <nav class="tabs" role="tablist">
+      <button data-view="board" class="tab active">Board</button>
+      <button data-view="people" class="tab">People</button>
+      <button data-view="calendar" class="tab">Calendar</button>
+      <button data-view="insights" class="tab">Insights</button>
+      <button data-view="activity" class="tab">Activity</button>
+    </nav>
+    <div class="top-right">
+      <span id="sync" class="sync" title="Last refreshed"></span>
+      <button id="refresh" class="btn ghost" title="Refresh">Refresh</button>
+      <button id="new-project" class="btn">+ New project</button>
+      <button id="new-task" class="btn primary">+ New task</button>
+      <button id="menu" class="btn ghost icon" title="Settings">&#8942;</button>
+    </div>
+  </header>
+
+  <div class="filters" id="filters">
+    <input id="search" type="search" placeholder="Search tasks" autocomplete="off">
+    <select id="project-filter" class="sel"></select>
+    <div id="people-filter" class="chips"></div>
+    <label class="toggle"><input type="checkbox" id="only-blocked"> Blocked only</label>
+  </div>
+
+  <main>
+    <section id="view-board" class="view"></section>
+    <section id="view-people" class="view" hidden></section>
+    <section id="view-calendar" class="view" hidden></section>
+    <section id="view-insights" class="view" hidden></section>
+    <section id="view-activity" class="view" hidden></section>
+  </main>
+</div>
+
+<div id="drawer-bg" class="drawer-bg" hidden></div>
+<aside id="drawer" class="drawer" hidden aria-modal="true" role="dialog"></aside>
+<div id="tip" class="tip" hidden></div>
+<div id="toast" class="toast" hidden></div>
+
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
