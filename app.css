@@ -309,3 +309,15 @@ table.data td.n, table.data th.n { text-align: right; font-variant-numeric: tabu
 .dlabel { font-size: 11px; font-weight: 700; color: var(--text-2); margin: 0 0 6px 2px; }
 .empty.small { padding: 4px; text-align: left; font-size: 12px; }
 .card.is-round .card-title { color: var(--text); }
+
+/* Reports */
+.reports { max-width: 860px; display: flex; flex-direction: column; gap: 12px; }
+.rcard { background: var(--surface); border-radius: 12px; box-shadow: var(--shadow); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.rcard.unread { box-shadow: 0 0 0 2px #0e7490 inset, var(--shadow); }
+.rhead { display: flex; align-items: center; gap: 10px; }
+.rmeta { flex: 1; display: flex; flex-direction: column; }
+.rmeta b { font-size: 15px; }
+.rmeta span { color: var(--text-2); font-size: 12px; }
+.rbody.clamp { max-height: 9.5em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
+.rmore { align-self: flex-start; }
+.badge { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #d92d20; color: #fff; font-size: 11px; font-weight: 700; margin-left: 4px; }
