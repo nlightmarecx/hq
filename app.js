@@ -132,15 +132,17 @@
   }
 
   function parseProject(m) {
-    const d = m.description || "";
+    const d = stripFooter(m.description || "");
     return {
       n: m.number, title: m.title, open: m.state === "open", due: m.due_on ? m.due_on.slice(0, 10) : "",
       goal: ((d.match(/^Goal:\s*(.+)$/mi) || [])[1] || "").trim().replace(/^to set.*$/i, ""),
       lead: ((d.match(/^Lead:\s*(\S+)/mi) || [])[1] || "").trim(),
-      notes: d.split("\n").filter(l => !/^(Goal|Lead):/i.test(l.trim())).join("\n").trim()
+      icon: ((d.match(/^Icon:\s*(.+)$/mi) || [])[1] || "📁").trim(),
+      order: Number((d.match(/^Order:\s*(\d+)/mi) || [])[1] || 50),
+      notes: d.split("\n").filter(l => !/^(Goal|Lead|Icon|Order):/i.test(l.trim()) && l.trim() !== "---").join("\n").trim()
     };
   }
-  const projDesc = p => [`Goal: ${p.goal || "to set"}`, p.lead ? `Lead: ${p.lead}` : "", p.notes || ""].filter(Boolean).join("\n");
+  const projDesc = p => [`Goal: ${p.goal || "to set"}`, p.lead ? `Lead: ${p.lead}` : "", `Order: ${p.order || 50}`, `Icon: ${p.icon || "📁"}`, p.notes || ""].filter(Boolean).join("\n");
   const projName = n => { const p = state.projects.find(p => p.n === n); return p ? p.title : "No project"; };
 
   // ---------- loading ----------
@@ -153,7 +155,7 @@
         if (batch.length < 100) break;
       }
       const ms = await gh(`${REPO}/milestones?state=all&per_page=100&sort=due_on`);
-      state.projects = ms.map(parseProject).sort((a, b) => a.n - b.n);
+      state.projects = ms.map(parseProject).sort((a, b) => (a.order - b.order) || (a.n - b.n));
       const feedRaw = all.find(i => i.labels.some(l => (l.name || l) === "feed"));
       state.feedIssue = feedRaw ? feedRaw.number : null;
       state.tasks = all.filter(i => !i.labels.some(l => (l.name || l) === "feed")).map(parseTask);
@@ -208,7 +210,7 @@
     $("#sync").textContent = state.loadedAt ? `Updated ${state.loadedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "";
     renderPeopleFilter();
     const pf = $("#project-filter");
-    pf.innerHTML = `<option value="">All projects</option>` + state.projects.filter(p => p.open).map(p => `<option value="${p.n}" ${String(p.n) === state.project ? "selected" : ""}>${esc(p.title)}</option>`).join("");
+    pf.innerHTML = `<option value="">All projects</option>` + state.projects.filter(p => p.open).map(p => `<option value="${p.n}" ${String(p.n) === state.project ? "selected" : ""}>${esc(p.icon)} ${esc(p.title)}</option>`).join("");
     document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b.dataset.view === state.view));
     document.querySelectorAll(".view").forEach(v => (v.hidden = v.id !== "view-" + state.view));
     $("#filters").hidden = state.view === "people";
@@ -245,7 +247,7 @@
     const tasks = visible(state.tasks).filter(t => !t.closedNotPlanned);
     const lanes = state.projects.filter(p => p.open || tasks.some(t => t.ms === p.n && t.status !== "done"))
       .filter(p => !state.project || p.n === Number(state.project)).map(p => ({ ...p }));
-    if (tasks.some(t => !t.ms || !state.projects.find(p => p.n === t.ms))) lanes.push({ n: 0, title: "No project", goal: "", lead: "", open: true });
+    if (tasks.some(t => !t.ms || !state.projects.find(p => p.n === t.ms))) lanes.push({ n: 0, title: "No project", goal: "", lead: "", open: true, icon: "📥" });
     const filtering = state.person || state.q || state.onlyBlocked;
     const cols = STATUSES.filter(s => s.key !== "done");
     let html = "";
@@ -260,7 +262,7 @@
       html += `<section class="lane ${col ? "collapsed" : ""}" data-ms="${p.n}">
         <div class="lane-head">
           <button class="caret" data-collapse="${p.n}" title="${col ? "Expand" : "Collapse"}">${col ? "▸" : "▾"}</button>
-          <div class="ltitle"><b ${p.n ? `data-proj="${p.n}"` : ""}>${esc(p.title)}</b>${p.goal ? `<span class="goal">🎯 ${esc(p.goal)}</span>` : p.n ? `<span class="goal muted">No goal set</span>` : ""}</div>
+          <div class="ltitle"><span class="picon">${esc(p.icon || "📥")}</span><b ${p.n ? `data-proj="${p.n}"` : ""}>${esc(p.title)}</b>${p.goal ? `<span class="goal">🎯 ${esc(p.goal)}</span>` : p.n ? `<span class="goal muted">No goal set</span>` : ""}</div>
           ${p.lead ? `<span class="who">${avatar(p.lead)}${esc(firstName(p.lead))}</span>` : ""}
           ${p.due ? `<span class="tag" title="Project deadline">${esc(fmtDate(p.due))}</span>` : ""}
           ${blocked ? `<span class="tag red">${blocked} blocked</span>` : ""}${review ? `<span class="tag green">${review} to review</span>` : ""}
@@ -404,7 +406,7 @@
           ${state.tables.pp ? table(["Person", "To do", "In progress", "Review"], people.map(p => [p.name, p.todo, p.doing, p.review])) : stackChart(people)}</div>
         <div class="panel"><h3>Project progress</h3><div class="sub"><span>Finished tasks out of all tasks, open projects</span></div>
           ${state.projects.filter(p => p.open).map(p => { const all = state.tasks.filter(t => t.ms === p.n && !t.closedNotPlanned), d = all.filter(t => t.status === "done").length, pct = all.length ? Math.round(100 * d / all.length) : 0;
-            return `<div class="prow" data-tip="${esc(`${p.title}: ${d} of ${all.length} done${p.goal ? " · Goal: " + p.goal : ""}`)}"><span class="pn">${esc(p.title)}</span><span class="bar wide"><i style="width:${pct}%"></i></span><span class="pv">${d}/${all.length}</span></div>`; }).join("")}</div>
+            return `<div class="prow" data-tip="${esc(`${p.title}: ${d} of ${all.length} done${p.goal ? " · Goal: " + p.goal : ""}`)}"><span class="pn">${esc(p.icon)} ${esc(p.title)}</span><span class="bar wide"><i style="width:${pct}%"></i></span><span class="pv">${d}/${all.length}</span></div>`; }).join("")}</div>
         <div class="panel"><h3>Average days to finish a task</h3><div class="sub"><span>Tasks closed in the last 90 days</span></div>
           ${cyc.length ? table(["Person", "Tasks", "Avg days"], cyc.map(c => [c.name, c.n, c.avg.toFixed(1)])) : `<div class="empty">No finished tasks yet</div>`}</div>
       </div>`;
@@ -532,7 +534,7 @@
 
   function drawerFields(t) {
     return `<div class="fields">
-      <label for="f-ms">Project</label><select id="f-ms"><option value="0">No project</option>${state.projects.filter(p => p.open || p.n === t.ms).map(p => `<option value="${p.n}" ${t.ms === p.n ? "selected" : ""}>${esc(p.title)}</option>`).join("")}</select>
+      <label for="f-ms">Project</label><select id="f-ms"><option value="0">No project</option>${state.projects.filter(p => p.open || p.n === t.ms).map(p => `<option value="${p.n}" ${t.ms === p.n ? "selected" : ""}>${esc(p.icon)} ${esc(p.title)}</option>`).join("")}</select>
       <label for="f-role">Assigned to</label><select id="f-role"><option value="">Unassigned</option>${CFG.roles.map(r => `<option value="${r.key}" ${t.role === r.key ? "selected" : ""}>${esc(r.name)} · ${esc(r.role)}</option>`).join("")}</select>
       <label for="f-status">Status</label><select id="f-status">${STATUSES.map(s => `<option value="${s.key}" ${t.status === s.key ? "selected" : ""}>${s.label}</option>`).join("")}</select>
       <label for="f-due">Due date</label><input type="date" id="f-due" value="${esc(t.due)}">
@@ -573,7 +575,7 @@
       <div class="dbody">
         <h2 class="vtitle">${esc(t.title)}</h2>
         <div class="facts">
-          <div><span>Project</span><b>${esc(proj ? proj.title : "No project")}</b>${proj && proj.goal ? `<small>🎯 ${esc(proj.goal)}</small>` : ""}</div>
+          <div><span>Project</span><b>${proj ? esc(proj.icon) + " " : ""}${esc(proj ? proj.title : "No project")}</b>${proj && proj.goal ? `<small>🎯 ${esc(proj.goal)}</small>` : ""}</div>
           <div><span>Assigned to</span><b class="who">${avatar(t.role)}${esc(firstName(t.role))}</b></div>
           <div><span>Started</span><b>${esc(new Date(t.created).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }))}</b></div>
           <div><span>${t.status === "done" ? "Finished" : "Due"}</span><b class="${isLate(t) ? "late" : ""}">${t.status === "done" && t.closed ? esc(new Date(t.closed).toLocaleDateString(undefined, { day: "numeric", month: "short" })) : t.due ? esc(fmtDate(t.due)) : "No date"}</b></div>
@@ -625,7 +627,7 @@
 
   // ---------- projects ----------
   function openProject(n) {
-    const p = n ? state.projects.find(x => x.n === n) : { n: 0, title: "", goal: "", lead: "", due: "", notes: "", open: true };
+    const p = n ? state.projects.find(x => x.n === n) : { n: 0, title: "", goal: "", lead: "", due: "", notes: "", open: true, icon: "📁", order: 50 };
     if (!p) return;
     const d = $("#drawer");
     d.innerHTML = `<div class="dhead"><b>${n ? "Project" : "New project"}</b><button class="btn ghost icon" id="d-close" style="margin-left:auto">✕</button></div>
@@ -634,15 +636,17 @@
           <label for="p-goal">Goal</label><input type="url" id="p-goal" value="${esc(p.goal)}" placeholder="e.g. 1,000 Instagram followers">
           <label for="p-lead">Lead</label><select id="p-lead"><option value="">No lead</option>${CFG.roles.map(r => `<option value="${r.key}" ${p.lead === r.key ? "selected" : ""}>${esc(r.name)} · ${esc(r.role)}</option>`).join("")}</select>
           <label for="p-due">Deadline</label><input type="date" id="p-due" value="${esc(p.due)}">
+          <label for="p-icon">Icon</label><input type="url" id="p-icon" value="${esc(p.icon || "📁")}" maxlength="4" style="width:70px;font-size:18px">
+          <label for="p-order">Position</label><input type="url" id="p-order" value="${esc(p.order || 50)}" style="width:70px" title="1 = top of the board">
         </div>
         <div><div class="hlabel">Notes</div><textarea class="dnote" id="p-notes" placeholder="Key results, links">${esc(p.notes)}</textarea></div>
         ${n ? `<div class="links"><a href="https://github.com/${esc(CFG.owner)}/${esc(CFG.repo)}/milestone/${n}" target="_blank" rel="noopener">Open on GitHub</a></div>` : ""}
       </div>
       <div class="dfoot">${n ? `<button class="btn" id="p-arch">${p.open ? "Archive project" : "Reopen project"}</button>` : ""}<span class="grow"></span><button class="btn" id="d-cancel">Cancel</button><button class="btn primary" id="p-save">${n ? "Save" : "Create project"}</button></div>`;
     showDrawer();
-    $("#p-goal").type = "text";
+    ["#p-goal", "#p-icon", "#p-order"].forEach(id => ($(id).type = "text"));
     $("#p-save").onclick = async () => {
-      const u = { ...p, title: $("#p-title").value.trim(), goal: $("#p-goal").value.trim(), lead: $("#p-lead").value, due: $("#p-due").value, notes: $("#p-notes").value.trim() };
+      const u = { ...p, title: $("#p-title").value.trim(), goal: $("#p-goal").value.trim(), lead: $("#p-lead").value, due: $("#p-due").value, notes: $("#p-notes").value.trim(), icon: $("#p-icon").value.trim() || "📁", order: Number($("#p-order").value) || 50 };
       if (!u.title) { toast("Give the project a name", true); return; }
       const body = { title: u.title, description: projDesc(u), due_on: u.due ? `${u.due}T12:00:00Z` : null };
       try { await gh(n ? `${REPO}/milestones/${n}` : `${REPO}/milestones`, { method: n ? "PATCH" : "POST", body }); closeDrawer(); toast("Saved"); load(); }

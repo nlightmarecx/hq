@@ -289,3 +289,5 @@ table.data td.n, table.data th.n { text-align: right; font-variant-numeric: tabu
 .editbox[open] summary { margin-bottom: 10px; }
 .editbox .fields { margin-top: 10px; }
 .editbox .dnote { margin-top: 8px; }
+
+.picon { font-size: 18px; line-height: 1; align-self: center; }
