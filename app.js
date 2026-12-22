@@ -24,6 +24,7 @@
     tasks: [], feedIssue: null, comments: [], issueByUrl: {},
     view: "board", person: "", q: "", onlyBlocked: false,
     projects: [], collapsed: JSON.parse(localStorage.getItem("diymhq.collapsed") || "{}"), openDone: {}, project: "",
+    openReports: new Set(JSON.parse(localStorage.getItem("diymhq.openReports") || "[]")),
     calMonth: null, tables: {}, loadedAt: null
   };
 
@@ -506,18 +507,24 @@
     const q = state.q.toLowerCase();
     const items = reportItems().filter(c => (!state.person || c.role === state.person) && (!q || (c.title + " " + c.text).toLowerCase().includes(q)));
     $("#view-reports").innerHTML = `<div class="reports">${items.map(c => `
-      <article class="rcard ${c.at > lastSeen ? "unread" : ""}">
+      <article class="rcard ${c.at > lastSeen ? "unread" : ""}" data-id="${c.id}">
         <div class="rhead">${avatar(c.role)}<div class="rmeta"><b>${esc(c.title || (c.kind === "daily" ? "Daily check" : "Report"))}</b>
           <span>${esc(firstName(c.role))} · ${esc(new Date(c.at).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</span></div>
           ${c.at > lastSeen ? `<span class="tag teal">New</span>` : ""}<span class="kind ${c.kind}">${c.kind}</span></div>
         ${c.stats ? `<div class="stats">${Object.entries(c.stats).map(([k, v]) => `<span class="tag">${esc(k)}: <b>${esc(v)}</b></span>`).join("")}</div>` : ""}
-        <div class="rbody context clamp">${md(c.text)}</div>
-        <button class="linkbtn rmore">Show more</button>
+        <div class="rbody context ${state.openReports.has(c.id) ? "" : "clamp"}">${md(c.text)}</div>
+        <button class="linkbtn rmore">${state.openReports.has(c.id) ? "Show less" : "Show more"}</button>
       </article>`).join("") || `<div class="empty">No reports yet. Scheduled checks post here.</div>`}</div>`;
     $("#view-reports").querySelectorAll(".rcard").forEach(r => {
-      const b = r.querySelector(".rbody"), btn = r.querySelector(".rmore");
-      if (b.scrollHeight <= b.clientHeight + 4) btn.hidden = true;
-      btn.onclick = () => { b.classList.toggle("clamp"); btn.textContent = b.classList.contains("clamp") ? "Show more" : "Show less"; };
+      const b = r.querySelector(".rbody"), btn = r.querySelector(".rmore"), id = Number(r.dataset.id);
+      if (!state.openReports.has(id) && b.scrollHeight <= b.clientHeight + 4) btn.hidden = true;
+      // Remembered per report, so the automatic refresh keeps open reports open.
+      btn.onclick = () => {
+        const clamped = b.classList.toggle("clamp");
+        btn.textContent = clamped ? "Show more" : "Show less";
+        if (clamped) state.openReports.delete(id); else state.openReports.add(id);
+        localStorage.setItem("diymhq.openReports", JSON.stringify([...state.openReports]));
+      };
     });
     const newest = reportItems()[0];
     if (newest) localStorage.setItem("diymhq.reportsSeen", newest.at > lastSeen ? newest.at : lastSeen);
@@ -775,6 +782,21 @@
     document.documentElement.style.zoom = ratio < 0.9 ? String(Math.min(1 / ratio, 3)) : "";
   }
   fixZoom(); window.addEventListener("resize", fixZoom);
+
+  // Font size: A- / A+ in the top bar scale all text (--fs in app.css), remembered in this browser.
+  const FS_MIN = 80, FS_MAX = 160, FS_STEP = 10;
+  function setFontSize(pct) {
+    pct = Math.min(FS_MAX, Math.max(FS_MIN, pct || 100));
+    localStorage.setItem("diymhq.fontSize", pct);
+    document.documentElement.style.setProperty("--fs", pct / 100);
+    $("#fs-reset").textContent = pct + "%";
+    $("#fs-down").disabled = pct <= FS_MIN; $("#fs-up").disabled = pct >= FS_MAX;
+  }
+  const fontSize = () => Number(localStorage.getItem("diymhq.fontSize")) || 100;
+  $("#fs-down").onclick = () => setFontSize(fontSize() - FS_STEP);
+  $("#fs-up").onclick = () => setFontSize(fontSize() + FS_STEP);
+  $("#fs-reset").onclick = () => setFontSize(100);
+  setFontSize(fontSize());
   window.addEventListener("error", e => toast("Something broke: " + e.message, true));
   window.addEventListener("unhandledrejection", e => toast("Something broke: " + (e.reason && e.reason.message || e.reason), true));
   wireGlobal();
