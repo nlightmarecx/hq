@@ -32,13 +32,15 @@
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const safeUrl = u => /^https:\/\//i.test(u || "") ? u : "";
   const initials = n => (n || "?").split(/\s+/).map(w => w[0]).slice(0, 2).join("").toUpperCase();
+  // A person can have no title (role: ""): then only the name is shown.
+  const nameRole = r => r.role ? `${r.name} · ${r.role}` : r.name;
   const avatar = (key, cls = "") => {
     const r = ROLE[key];
-    return r ? `<span class="av ${cls}" style="background:${r.color}" title="${esc(r.name)} · ${esc(r.role)}">${esc(initials(r.name))}</span>`
+    return r ? `<span class="av ${cls}" style="background:${r.color}" title="${esc(nameRole(r))}">${esc(initials(r.name))}</span>`
              : `<span class="av none ${cls}" title="Unassigned">?</span>`;
   };
   const shortRole = key => ROLE[key] ? ROLE[key].role.split(/[\s&]/)[0] : "";
-  const firstName = key => ROLE[key] ? `${shortRole(key)} · ${ROLE[key].name.split(" ")[0]}` : "Unassigned";
+  const firstName = key => !ROLE[key] ? "Unassigned" : ROLE[key].role ? `${shortRole(key)} · ${ROLE[key].name.split(" ")[0]}` : ROLE[key].name;
   const ymd = d => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
   const today = () => ymd(new Date());
   const fmtDate = s => { if (!s) return ""; const d = new Date(s + "T00:00:00"); return d.toLocaleDateString(undefined, { day: "numeric", month: "short" }); };
@@ -230,7 +232,7 @@
   function renderPeopleFilter() {
     $("#people-filter").innerHTML =
       `<button class="chip all ${state.person ? "" : "on"}" data-person="">Everyone</button>` +
-      CFG.roles.map(r => `<button class="chip ${state.person === r.key ? "on" : ""}" data-person="${r.key}">${avatar(r.key)}<b class="rl">${esc(shortRole(r.key))}</b>${esc(r.name.split(" ")[0])}</button>`).join("");
+      CFG.roles.map(r => `<button class="chip ${state.person === r.key ? "on" : ""}" data-person="${r.key}">${avatar(r.key)}${r.role ? `<b class="rl">${esc(shortRole(r.key))}</b>${esc(r.name.split(" ")[0])}` : esc(r.name)}</button>`).join("");
   }
 
   function cardHtml(t) {
@@ -353,7 +355,7 @@
       const last = state.comments.find(c => c.role === r.key);
       const lastAt = [last && last.at, ...mine.map(t => t.updated)].filter(Boolean).sort().pop();
       return `<div class="pcard">
-        <div class="phead">${avatar(r.key, "lg")}<div><div class="pname"><span class="tag" style="margin-right:6px">${esc(r.role)}</span>${esc(r.name)}</div><div class="prole">${esc(r.role)} · ${esc(r.area)}</div></div></div>
+        <div class="phead">${avatar(r.key, "lg")}<div><div class="pname">${r.role ? `<span class="tag" style="margin-right:6px">${esc(r.role)}</span>` : ""}${esc(r.name)}</div><div class="prole">${r.role ? `${esc(r.role)} · ` : ""}${esc(r.area)}</div></div></div>
         <div class="pnums">
           <div class="pnum"><b>${open.filter(t => t.status === "todo").length}</b><span>To do</span></div>
           <div class="pnum"><b>${doing.length}</b><span>Active</span></div>
@@ -586,7 +588,7 @@
   function drawerFields(t) {
     return `<div class="fields">
       <label for="f-ms">Project</label><select id="f-ms"><option value="0">No project</option>${state.projects.filter(p => p.open || p.n === t.ms).map(p => `<option value="${p.n}" ${t.ms === p.n ? "selected" : ""}>${esc(p.icon)} ${esc(p.title)}</option>`).join("")}</select>
-      <label for="f-role">Assigned to</label><select id="f-role"><option value="">Unassigned</option>${CFG.roles.map(r => `<option value="${r.key}" ${t.role === r.key ? "selected" : ""}>${esc(r.name)} · ${esc(r.role)}</option>`).join("")}</select>
+      <label for="f-role">Assigned to</label><select id="f-role"><option value="">Unassigned</option>${CFG.roles.map(r => `<option value="${r.key}" ${t.role === r.key ? "selected" : ""}>${esc(nameRole(r))}</option>`).join("")}</select>
       <label for="f-status">Status</label><select id="f-status">${STATUSES.map(s => `<option value="${s.key}" ${t.status === s.key ? "selected" : ""}>${s.label}</option>`).join("")}</select>
       <label for="f-due">Due date</label><input type="date" id="f-due" value="${esc(t.due)}">
       <label>Flags</label><div><label class="toggle"><input type="checkbox" id="f-blocked" ${t.blocked ? "checked" : ""}> Blocked</label>&nbsp;&nbsp;&nbsp;<label class="toggle"><input type="checkbox" id="f-high" ${t.high ? "checked" : ""}> High priority</label></div>
@@ -700,7 +702,7 @@
       <div class="dbody"><textarea class="dtitle" id="p-title" rows="1" placeholder="Project name">${esc(p.title)}</textarea>
         <div class="fields">
           <label for="p-goal">Goal</label><input type="url" id="p-goal" value="${esc(p.goal)}" placeholder="e.g. 1,000 Instagram followers">
-          <label for="p-lead">Lead</label><select id="p-lead"><option value="">No lead</option>${CFG.roles.map(r => `<option value="${r.key}" ${p.lead === r.key ? "selected" : ""}>${esc(r.name)} · ${esc(r.role)}</option>`).join("")}</select>
+          <label for="p-lead">Lead</label><select id="p-lead"><option value="">No lead</option>${CFG.roles.map(r => `<option value="${r.key}" ${p.lead === r.key ? "selected" : ""}>${esc(nameRole(r))}</option>`).join("")}</select>
           <label for="p-due">Deadline</label><input type="date" id="p-due" value="${esc(p.due)}">
           <label for="p-icon">Icon</label><input type="url" id="p-icon" value="${esc(p.icon || "📁")}" maxlength="4" style="width:70px;font-size:18px">
           <label for="p-group">Section</label><select id="p-group">${(CFG.groups || ["Other"]).map(g => `<option ${g === (p.group || "Other") ? "selected" : ""}>${esc(g)}</option>`).join("")}</select>
