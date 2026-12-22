@@ -1,4 +1,4 @@
-// DIYM HQ dashboard settings. Rename a person here; the key (left) never changes.
+// DIYM HQ dashboard settings. Rename a person here; the key (left) never changes. role: "" = no title, name only.
 window.HQ = {
   owner: "nlightmarecx",
   repo: "diym-hq",
@@ -14,6 +14,6 @@ window.HQ = {
     { key: "hw-rc522",  name: "Makima",           role: "HW",    area: "RC522 board",                                    color: "#b23b3b" },
     { key: "hw-pn5180", name: "Asuka",            role: "HW",    area: "PN5180 board",                                   color: "#d28e05" },
     { key: "bd",        name: "Saorise",          role: "BD & SALES", area: "Sales, grants, VC, partners, freelance work",  color: "#0e7490" },
-    { key: "coach",     name: "Sakurajima Mai",   role: "COACH", area: "Luka's personal coach",                          color: "#7c5a3a" }
+    { key: "coach",     name: "Sakurajima Mai",   role: "",      area: "Languages, business, investing, training, daily brief", color: "#7c5a3a" }
   ]
 };
