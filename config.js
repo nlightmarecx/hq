@@ -5,6 +5,7 @@ window.HQ = {
   // Project sections on the board, top to bottom. A project joins one with a "Group: <name>" line.
   groups: ["Company", "Hardware", "Software", "Other"],
   roles: [
+    { key: "luka",      name: "Luka",             role: "",      area: "Own to-dos: decisions, approvals, reading",       color: "#334155" },
     { key: "pm",        name: "Akame",            role: "PM",    area: "Project management, reports, task board",        color: "#257de0" },
     { key: "smm",       name: "Emika",            role: "SMM & VIDEO", area: "Social media and video making",            color: "#f47230" },
     { key: "3d",        name: "Hinata",           role: "3D",    area: "3D design and concept character art",            color: "#6a4ce2" },
