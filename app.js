@@ -154,6 +154,10 @@
   const projName = n => { const p = state.projects.find(p => p.n === n); return p ? p.title : "No project"; };
 
   // ---------- loading ----------
+  const selectingText = () => {
+    const s = window.getSelection();
+    return !!s && !s.isCollapsed && !!s.anchorNode && $("main").contains(s.anchorNode);
+  };
   async function load(quiet) {
     try {
       const all = [];
@@ -171,7 +175,8 @@
       const cs = await gh(`${REPO}/issues/comments?sort=created&direction=desc&per_page=100`);
       state.comments = cs.map(parseFeed);
       state.loadedAt = new Date();
-      render();
+      // Redrawing wipes selected text, so a background refresh waits until nothing is selected.
+      if (!quiet || !selectingText()) render();
     } catch (e) {
       if (e.status === 401) { localStorage.removeItem(TOKEN_KEY); state.token = ""; showSetup("That key was not accepted by GitHub. Please make a new one."); return; }
       if (e.status === 404) { showSetup(`GitHub could not find ${CFG.owner}/${CFG.repo} with this key. Check that the key has access to that repository.`); return; }
@@ -519,7 +524,7 @@
           ${c.at > lastSeen ? `<span class="tag teal">New</span>` : ""}<span class="kind ${c.kind}">${c.kind}</span></div>
         ${c.stats ? `<div class="stats">${Object.entries(c.stats).map(([k, v]) => `<span class="tag">${esc(k)}: <b>${esc(v)}</b></span>`).join("")}</div>` : ""}
         <div class="rbody context ${state.openReports.has(c.id) ? "" : "clamp"}">${md(c.text)}</div>
-        <button class="linkbtn rmore">${state.openReports.has(c.id) ? "Show less" : "Show more"}</button>
+        <div class="rfoot"><button class="linkbtn rmore">${state.openReports.has(c.id) ? "Show less" : "Show more"}</button><button class="linkbtn rcopy">Copy text</button></div>
       </article>`).join("") || `<div class="empty">No reports yet. Scheduled checks post here.</div>`}</div>`;
     $("#view-reports").querySelectorAll(".rcard").forEach(r => {
       const b = r.querySelector(".rbody"), btn = r.querySelector(".rmore"), id = Number(r.dataset.id);
@@ -529,6 +534,12 @@
         btn.textContent = clamped ? "Show more" : "Show less";
         if (clamped) state.openReports.delete(id); else state.openReports.add(id);
         localStorage.setItem("diymhq.openReports", JSON.stringify([...state.openReports]));
+      };
+    });
+    $("#view-reports").querySelectorAll(".rcopy").forEach(btn => {
+      btn.onclick = async () => {
+        try { await navigator.clipboard.writeText(btn.closest(".rcard").querySelector(".rbody").innerText.trim()); toast("Report copied"); }
+        catch (e) { toast("Could not copy. Select the text and press Ctrl+C instead.", true); }
       };
     });
     $("#rfs-down").onclick = () => setReportSize(reportSize() - FS_STEP);
