@@ -52,7 +52,7 @@ a:hover { text-decoration: underline; }
 .fontsize button { border: 0; background: none; padding: 7px 9px; border-radius: 8px; cursor: pointer; font-weight: 500; white-space: nowrap; }
 .fontsize button:hover:not(:disabled) { background: var(--col); }
 .fontsize button:disabled { opacity: .35; cursor: default; }
-#fs-reset { color: var(--text-2); font-size: calc(12px * var(--fs, 1)); padding: 7px 2px; min-width: 3.4em; }
+#fs-reset, .fs-reset { color: var(--text-2); font-size: calc(12px * var(--fs, 1)); padding: 7px 2px; min-width: 3.4em; }
 
 /* Filters */
 .filters { display: flex; align-items: center; gap: 12px; padding: 12px 20px; flex-wrap: wrap; }
@@ -323,6 +323,8 @@ table.data td.n, table.data th.n { text-align: right; font-variant-numeric: tabu
 .rmeta { flex: 1; display: flex; flex-direction: column; }
 .rmeta b { font-size: calc(15px * var(--fs, 1)); }
 .rmeta span { color: var(--text-2); font-size: calc(12px * var(--fs, 1)); }
+.rsize { display: flex; align-items: center; justify-content: flex-end; gap: 10px; color: var(--text-2); font-size: calc(13px * var(--fs, 1)); }
+.rbody { font-size: calc(17px * var(--fs, 1) * var(--rfs, 1)); }
 .rbody.clamp { max-height: 9.5em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
 .rmore { align-self: flex-start; }
 .badge { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #d92d20; color: #fff; font-size: 11px; font-weight: 700; margin-left: 4px; }
