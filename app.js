@@ -2,7 +2,8 @@
    Status: closed = Done; label status:review = Review; label status:doing = In progress; otherwise To do.
    Assignee: label role:<key>. Flags: label blocked, label priority:high.
    Body lines "Due: YYYY-MM-DD" and "Thread: <url>" hold the due date and the Claude thread link.
-   Feed posts are comments that start with <!-- feed {"role":"smm","kind":"daily","stats":{...}} -->. */
+   Feed posts are comments that start with <!-- feed {"role":"smm","kind":"daily","stats":{...}} -->.
+   Luka's ticks on a morning brief are one feed comment of kind "check" per brief (see "brief checkpoints"). */
 (function () {
   "use strict";
   const CFG = window.HQ;
@@ -22,7 +23,7 @@
 
   const state = {
     token: localStorage.getItem(TOKEN_KEY) || "",
-    tasks: [], feedIssue: null, comments: [], issueByUrl: {},
+    tasks: [], feedIssue: null, comments: [], checks: {}, issueByUrl: {},
     view: "board", person: "", q: "", onlyBlocked: false,
     projects: [], collapsed: JSON.parse(localStorage.getItem("diymhq.collapsed") || "{}"), openDone: {}, project: "",
     openReports: new Set(JSON.parse(localStorage.getItem("diymhq.openReports") || "[]")),
@@ -59,7 +60,8 @@
       const m = l.match(/^\s*[-*]\s+(.*)/);
       if (m) { if (!inList) { out += "<ul>"; inList = true; } out += `<li>${inline(m[1])}</li>`; return; }
       if (inList) { out += "</ul>"; inList = false; }
-      out += l.trim() ? `<p>${inline(l)}</p>` : "";
+      const h = l.match(/^#{1,6}\s+(.*)/);
+      out += h ? `<p><b>${inline(h[1].replace(/\*\*/g, ""))}</b></p>` : l.trim() ? `<p>${inline(l)}</p>` : "";
     });
     return out + (inList ? "</ul>" : "");
   }
@@ -135,7 +137,7 @@
     if (m) { try { meta = JSON.parse(m[1]); } catch (e) {} }
     const text = stripFooter((c.body || "").replace(/<!--[\s\S]*?-->/g, "")).trim();
     const issueN = Number((c.issue_url || "").split("/").pop());
-    return { id: c.id, at: c.created_at, role: meta.role || "", kind: KINDS.includes(meta.kind) ? meta.kind : "update", stats: meta.stats && typeof meta.stats === "object" ? meta.stats : null, title: typeof meta.title === "string" ? meta.title : "", text, url: c.html_url, issueN, author: c.user && c.user.login };
+    return { id: c.id, at: c.created_at, role: meta.role || "", kind: KINDS.includes(meta.kind) ? meta.kind : "update", stats: meta.stats && typeof meta.stats === "object" ? meta.stats : null, title: typeof meta.title === "string" ? meta.title : "", text, url: c.html_url, issueN, author: c.user && c.user.login, meta };
   }
 
   function parseProject(m) {
@@ -172,8 +174,10 @@
       const feedRaw = all.find(i => i.labels.some(l => (l.name || l) === "feed"));
       state.feedIssue = feedRaw ? feedRaw.number : null;
       state.tasks = all.filter(i => !i.labels.some(l => (l.name || l) === "feed")).map(parseTask);
+      const asked = Date.now();
       const cs = await gh(`${REPO}/issues/comments?sort=created&direction=desc&per_page=100`);
-      state.comments = cs.map(parseFeed);
+      readChecks(cs, asked);
+      state.comments = cs.map(parseFeed).filter(c => c.meta.kind !== "check");
       state.loadedAt = new Date();
       // Redrawing wipes selected text, so a background refresh waits until nothing is selected.
       if (!quiet || !selectingText()) render();
@@ -523,7 +527,8 @@
           <span>${esc(firstName(c.role))} · ${esc(new Date(c.at).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</span></div>
           ${c.at > lastSeen ? `<span class="tag teal">New</span>` : ""}<span class="kind ${c.kind}">${c.kind}</span></div>
         ${c.stats ? `<div class="stats">${Object.entries(c.stats).map(([k, v]) => `<span class="tag">${esc(k)}: <b>${esc(v)}</b></span>`).join("")}</div>` : ""}
-        <div class="rbody context ${state.openReports.has(c.id) ? "" : "clamp"}">${md(c.text)}</div>
+        <div class="rbody context ${state.openReports.has(c.id) ? "" : "clamp"}">${isBrief(c) ? briefHtml(c) : md(c.text)}</div>
+        ${isBrief(c) ? `<div class="ckbar"></div>` : ""}
         <div class="rfoot"><button class="linkbtn rmore">${state.openReports.has(c.id) ? "Show less" : "Show more"}</button><button class="linkbtn rcopy">Copy text</button></div>
       </article>`).join("") || `<div class="empty">No reports yet. Scheduled checks post here.</div>`}</div>`;
     $("#view-reports").querySelectorAll(".rcard").forEach(r => {
@@ -533,12 +538,14 @@
         const clamped = b.classList.toggle("clamp");
         btn.textContent = clamped ? "Show more" : "Show less";
         if (clamped) state.openReports.delete(id); else state.openReports.add(id);
+        fitReports();
         localStorage.setItem("diymhq.openReports", JSON.stringify([...state.openReports]));
       };
     });
+    wireChecks(items);
     $("#view-reports").querySelectorAll(".rcopy").forEach(btn => {
       btn.onclick = async () => {
-        try { await navigator.clipboard.writeText(btn.closest(".rcard").querySelector(".rbody").innerText.trim()); toast("Report copied"); }
+        try { await navigator.clipboard.writeText(reportText(btn.closest(".rcard").querySelector(".rbody"))); toast("Report copied"); }
         catch (e) { toast("Could not copy. Select the text and press Ctrl+C instead.", true); }
       };
     });
@@ -563,10 +570,151 @@
   // "Show more" is only offered when a folded report is cut off, which depends on the text size.
   function fitReports() {
     document.querySelectorAll("#view-reports .rcard").forEach(r => {
-      const b = r.querySelector(".rbody");
-      r.querySelector(".rmore").hidden = b.classList.contains("clamp") && b.scrollHeight <= b.clientHeight + 4;
+      const b = r.querySelector(".rbody"), cut = b.classList.contains("clamp") && b.scrollHeight > b.clientHeight + 4;
+      r.querySelector(".rmore").hidden = b.classList.contains("clamp") && !cut;
+      // A folded brief's hidden buttons must not take keyboard focus.
+      b.querySelectorAll(".ck, .ckbox").forEach(x => (x.tabIndex = cut ? -1 : 0));
     });
   }
+
+  // ---------- brief checkpoints ----------
+  // A brief is a report titled "Morning brief ...". Each "## " section gets Read / Understood / Not clear and
+  // each "- [ ] " line gets Done. Ticks are saved in the feed as one comment per brief:
+  //   <!-- feed {"role":"luka","kind":"check","report":<comment id>,"sections":{"<name>":{"read":true,"clear":true|false}},"exercises":{"<text>":true}} -->
+  // followed by the same thing as a readable list.
+  const isBrief = c => /^morning brief/i.test(c.title);
+  const EX_LINE = /^\s*[-*]\s+\[[ xX]\]\s+(.*)/;
+  const EX_OLD = /^\s*(?:[-*]\s+)?\*{1,2}(?:Exercise|Test):?\*{1,2}:?\s*(.*)/i; // briefs without "- [ ]" lines
+  const plain = s => s.replace(/[*`]/g, "").replace(/\s+/g, " ").trim();
+  function briefSections(text) {
+    const lines = text.split("\n");
+    const isTitle = l => /^##?\s.*morning brief/i.test(l);
+    const hasH2 = lines.some(l => /^##\s+/.test(l) && !isTitle(l));
+    const head = l => {
+      if (isTitle(l)) return "";
+      const m = hasH2 ? l.match(/^##\s+(.+)/) : l.match(/^(\*\*[^*]+\*\*(?:\s*\([^)]*\))?)\s*$/); // older briefs: bold lines
+      return m ? plain(m[1]) : "";
+    };
+    const out = [{ name: "", lines: [] }];
+    lines.forEach(l => { const h = head(l); if (h) out.push({ name: h, lines: [] }); else out[out.length - 1].lines.push(l); });
+    const used = {}, unique = k => { used[k] = (used[k] || 0) + 1; return used[k] > 1 ? `${k} (${used[k]})` : k; };
+    out.forEach(s => {
+      const re = s.lines.some(l => EX_LINE.test(l)) ? EX_LINE : EX_OLD;
+      if (s.name) s.name = unique("s:" + s.name).slice(2);
+      s.parts = s.lines.map(l => {
+        const m = s.name && l.match(re);
+        return m ? { ex: unique("e:" + (plain(m[1]) || "Exercise")).slice(2), text: re === EX_OLD ? l : m[1] } : { line: l };
+      });
+    });
+    return out.filter(s => s.name || s.lines.some(l => l.trim()));
+  }
+  function briefHtml(c) {
+    return briefSections(c.text).map(s => {
+      let html = "", buf = [];
+      const flush = () => { html += md(buf.join("\n")); buf = []; };
+      s.parts.forEach(p => {
+        if (!p.ex) { buf.push(p.line); return; }
+        flush();
+        html += `<label class="ckex"><input type="checkbox" class="ckbox" data-ex="${esc(p.ex)}"><span>${md(p.text)}</span></label>`;
+      });
+      flush();
+      if (!s.name) return html;
+      return `<section class="cksec"><h3>${esc(s.name)}</h3>${html}
+        <div class="ckrow" role="group" aria-label="Checkpoint: ${esc(s.name)}" data-sec="${esc(s.name)}">
+          <button class="ck" data-ck="read">Read</button><button class="ck" data-ck="yes">Understood</button><button class="ck no" data-ck="no">Not clear</button>
+        </div></section>`;
+    }).join("");
+  }
+  // Copied text leaves the checkpoint buttons out.
+  function reportText(body) {
+    const rows = [...body.querySelectorAll(".ckrow")];
+    rows.forEach(r => (r.hidden = true));
+    const t = body.innerText.trim();
+    rows.forEach(r => (r.hidden = false));
+    return t;
+  }
+
+  // state.checks[report id] = { data: saved ticks, ops: clicks not saved yet, saving, failed }
+  const checkOf = id => state.checks[id] || (state.checks[id] = { data: {}, ops: [], saving: false, failed: false });
+  const isCheck = c => c.meta.kind === "check" && c.meta.role === "luka" && c.meta.report;
+  function readChecks(raw, asked) {
+    // A list asked for before the last save is out of date. Oldest last in the list, so if two tabs ever made one each, the first one wins everywhere.
+    raw.map(parseFeed).filter(isCheck).forEach(c => { const k = checkOf(c.meta.report); if (!k.saving && !(k.savedAt > asked)) k.data = c.meta; });
+  }
+  function applyOps(data, ops) {
+    const d = { sections: { ...data.sections }, exercises: { ...data.exercises } };
+    ops.forEach(o => {
+      const box = d[o.box];
+      if (o.value) box[o.key] = o.value; else delete box[o.key];
+    });
+    return d;
+  }
+  const ticks = id => { const k = checkOf(id); return applyOps(k.data, k.ops); };
+  function checkComment(c, d) {
+    const secs = briefSections(c.text).filter(s => s.name), out = [];
+    secs.forEach(s => {
+      const t = d.sections[s.name];
+      out.push(`- ${s.name}: ${!t ? "not read yet" : t.clear === true ? "read, understood" : t.clear === false ? "read, NOT CLEAR" : "read"}`);
+      s.parts.filter(p => p.ex).forEach(p => out.push(`  - ${d.exercises[p.ex] ? "[x]" : "[ ]"} ${p.ex}`));
+    });
+    // ">" is escaped so a text can never close the hidden header early.
+    const meta = JSON.stringify({ role: "luka", kind: "check", report: c.id, title: `Checkpoints: ${c.title}`, sections: d.sections, exercises: d.exercises }).replace(/>/g, "\\u003e");
+    return `<!-- feed ${meta} -->\nLuka's checkpoints for ${c.title}\n\n${out.join("\n")}`;
+  }
+  async function saveChecks(c) {
+    const k = checkOf(c.id);
+    if (k.saving || !k.ops.length) return;
+    k.saving = true; k.failed = false; paintChecks(c);
+    const sent = k.ops.length;
+    try {
+      // Start from what is on GitHub now, so ticks made on another device are kept.
+      const cs = await gh(`${REPO}/issues/comments?sort=created&direction=desc&per_page=100`);
+      const old = cs.map(parseFeed).filter(x => isCheck(x) && x.meta.report === c.id).pop();
+      const d = applyOps(old ? old.meta : k.data, k.ops.slice(0, sent)), body = { body: checkComment(c, d) };
+      if (old) await gh(`${REPO}/issues/comments/${old.id}`, { method: "PATCH", body });
+      else await gh(`${REPO}/issues/${c.issueN}/comments`, { method: "POST", body });
+      k.data = d; k.savedAt = Date.now(); k.ops.splice(0, sent);
+    } catch (e) {
+      k.failed = true; toast(`Your ticks are not saved yet. ${e.message}`, true);
+    }
+    k.saving = false; paintChecks(c);
+    if (k.ops.length && !k.failed) saveChecks(c);
+  }
+  function tick(c, box, key, value) {
+    const k = checkOf(c.id);
+    k.ops.push({ box, key, value }); paintChecks(c);
+    clearTimeout(k.t); k.t = setTimeout(() => saveChecks(c), 700); // several quick clicks become one save
+  }
+  function paintChecks(c) {
+    const card = document.querySelector(`#view-reports .rcard[data-id="${c.id}"]`);
+    if (!card) return;
+    const d = ticks(c.id), k = checkOf(c.id), rows = [...card.querySelectorAll(".ckrow")], boxes = [...card.querySelectorAll(".ckbox")];
+    let read = 0, clear = 0, unclear = 0, done = 0;
+    rows.forEach(r => {
+      const t = d.sections[r.dataset.sec], on = { read: !!t, yes: !!t && t.clear === true, no: !!t && t.clear === false };
+      read += on.read; clear += on.yes; unclear += on.no;
+      r.querySelectorAll(".ck").forEach(b => { b.classList.toggle("on", on[b.dataset.ck]); b.setAttribute("aria-pressed", on[b.dataset.ck]); });
+    });
+    boxes.forEach(b => { b.checked = !!d.exercises[b.dataset.ex]; done += b.checked; });
+    card.querySelector(".ckbar").innerHTML = `<span>Read <b>${read}/${rows.length}</b></span><span>Understood <b>${clear}/${rows.length}</b></span>
+      ${unclear ? `<span class="ckwarn">Not clear <b>${unclear}</b></span>` : ""}${boxes.length ? `<span>Exercises <b>${done}/${boxes.length}</b></span>` : ""}
+      ${k.failed ? `<button class="linkbtn ckretry">Not saved. Try again</button>` : k.saving || k.ops.length ? `<span class="muted">Saving…</span>` : ""}`;
+    const again = card.querySelector(".ckretry"); if (again) again.onclick = () => saveChecks(c);
+  }
+  function wireChecks(items) {
+    items.filter(isBrief).forEach(c => {
+      const card = document.querySelector(`#view-reports .rcard[data-id="${c.id}"]`);
+      card.querySelectorAll(".ck").forEach(b => (b.onclick = () => {
+        const key = b.closest(".ckrow").dataset.sec, t = ticks(c.id).sections[key], what = b.dataset.ck;
+        // Understood and Not clear also count as read; clicking an active button takes it back.
+        if (what === "read") tick(c, "sections", key, t ? null : { read: true });
+        else { const v = what === "yes"; tick(c, "sections", key, t && t.clear === v ? { read: true } : { read: true, clear: v }); }
+      }));
+      card.querySelectorAll(".ckbox").forEach(b => (b.onchange = () => tick(c, "exercises", b.dataset.ex, b.checked)));
+      paintChecks(c);
+    });
+  }
+  window.addEventListener("beforeunload", e => { if (Object.values(state.checks).some(k => k.ops.length)) e.preventDefault(); });
 
   // ---------- activity ----------
   function renderActivity() {
