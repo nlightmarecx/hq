@@ -329,3 +329,22 @@ table.data td.n, table.data th.n { text-align: right; font-variant-numeric: tabu
 .rfoot { display: flex; gap: 16px; }
 .rbody { user-select: text; cursor: text; }
 .badge { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #d92d20; color: #fff; font-size: 11px; font-weight: 700; margin-left: 4px; }
+
+/* Morning brief checkpoints */
+.cksec { margin: 0 0 22px; }
+.cksec h3 { font-size: 1.08em; margin: 0 0 6px; }
+.ckrow { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.ck { border: 1px solid #c3c9d1; background: var(--surface); color: var(--text-2); border-radius: 999px; padding: 7px 14px; font-size: calc(13px * var(--fs, 1)); font-weight: 600; cursor: pointer; user-select: none; }
+.ck:hover { background: var(--col); color: var(--text); }
+.ck.on { background: #0b7a24; border-color: #0b7a24; color: #fff; }
+.ck.no.on { background: var(--warn); border-color: var(--warn); }
+.ck.on::before { content: "\2713  "; }
+.ck.no.on::before { content: "?  "; }
+.ck:focus-visible, .ckbox:focus-visible { outline: 2px solid #1b64be; outline-offset: 2px; }
+.ckex { display: flex; align-items: flex-start; gap: 10px; padding: 7px 10px; margin: 0 0 6px; background: var(--bg); border-radius: 8px; cursor: pointer; }
+.ckex p { margin: 0; }
+.ckbox { flex: none; width: 1.15em; height: 1.15em; margin: .2em 0 0; accent-color: #0b7a24; cursor: pointer; }
+.ckex:has(:checked) span { color: var(--text-2); }
+.ckbar { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--text-2); font-size: calc(13px * var(--fs, 1)); }
+.ckbar b { color: var(--text); }
+.ckwarn, .ckwarn b { color: var(--warn); }
