@@ -962,7 +962,13 @@
   const socials = c => [["LinkedIn", c.linkedin], ["Instagram", c.instagram]].filter(x => safeUrl(x[1]))
     .map(([name, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener" aria-label="${esc(c.name)} on ${name}">${name}</a>`).join("");
 
-  const based = c => { const x = cellOf(c, "base"); return `<span class="cbase">${x.k === "unknown" || !x.t ? "Location not found" : esc(x.t)}</span>`; };
+  // Flags are pictures in flags/ because Chrome on Windows doesn't show flag emojis. The country is read from the "Based in" fact.
+  const FLAGS = { "USA": "us", "Denmark": "dk", "Canada": "ca", "Germany": "de", "UK": "gb", "Japan": "jp", "Italy": "it", "Singapore": "sg", "Hong Kong": "hk", "Israel": "il", "India": "in", "Australia": "au", "Sweden": "se", "Netherlands": "nl", "China": "cn", "Ukraine": "ua", "Egypt": "eg", "Georgia": "ge", "France": "fr", "Spain": "es", "Portugal": "pt", "Poland": "pl", "Switzerland": "ch", "Austria": "at", "Belgium": "be", "Ireland": "ie", "Finland": "fi", "Norway": "no", "Estonia": "ee", "Czechia": "cz", "Turkey": "tr", "South Korea": "kr", "Taiwan": "tw", "UAE": "ae", "Saudi Arabia": "sa", "Brazil": "br", "New Zealand": "nz" };
+  const flag = c => {
+    const x = cellOf(c, "base"); if (x.k === "unknown") return "";
+    const at = Object.keys(FLAGS).map(k => [x.t.search(new RegExp(`\\b${k}\\b`)), k]).filter(f => f[0] >= 0).sort((a, b) => a[0] - b[0])[0];
+    return at ? `<img class="cflag" src="flags/${FLAGS[at[1]]}.svg" alt="${at[1]}" title="${esc(x.t)}">` : "";
+  };
 
   function renderCompetition() {
     const all = state.competitors, groups = [...new Set(all.map(c => c.group))];
@@ -975,7 +981,7 @@
         <button class="btn" id="c-add">+ Add competitor</button></div>
       ${!all.length ? `<div class="empty">No competitors yet. Add the first one.</div>` : `<div class="panel clist">
         ${groups.filter(g => !state.compGroup || g === state.compGroup).map(g => `<section><h3 class="cgroup">${esc(g)}</h3>${of(g).map(c => `<div class="crow">
-          <div><button class="cname" data-comp="${c.n}">${esc(c.icon || "🏢")} ${esc(c.name)}</button>${based(c)}</div>${status(c)}
+          <button class="cname" data-comp="${c.n}">${esc(c.icon || "🏢")} ${esc(c.name)}${flag(c)}</button>${status(c)}
           <span class="cnow">${esc(c.broken ? "This company's data can't be read." : c.now || "Not checked yet")}</span>
           <span class="csoc">${socials(c)}</span>
           <span class="cchk">${c.checked ? `Checked ${esc(fullDate(c.checked))}` : "Never checked"}</span></div>`).join("")}</section>`).join("")}
