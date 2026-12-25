@@ -26,7 +26,9 @@
     tasks: [], feedIssue: null, comments: [], checks: {}, issueByUrl: {},
     view: "board", person: "", q: "", onlyBlocked: false,
     projects: [], collapsed: JSON.parse(localStorage.getItem("diymhq.collapsed") || "{}"), openDone: {}, project: "",
+    drafts: {}, maiPage: localStorage.getItem("diymhq.maiPage") || "", maiOpen: new Set(),
     openReports: new Set(JSON.parse(localStorage.getItem("diymhq.openReports") || "[]")),
+    competitors: [], compGroup: "",
     calMonth: null, tables: {}, loadedAt: null
   };
 
@@ -39,7 +41,7 @@
   const nameRole = r => r.role ? `${r.name} · ${r.role}` : r.name;
   const avatar = (key, cls = "") => {
     const r = ROLE[key];
-    return r ? `<span class="av ${cls}" style="background:${r.color}" title="${esc(nameRole(r))}">${esc(initials(r.name))}</span>`
+    return r ? `<span class="av ${cls}" style="background:${r.color}" title="${esc(nameRole(r))}">${r.img ? `<img src="${esc(r.img)}" alt="" draggable="false">` : esc(initials(r.name))}</span>`
              : `<span class="av none ${cls}" title="Unassigned">?</span>`;
   };
   const shortRole = key => ROLE[key] ? ROLE[key].role.split(/[\s&]/)[0] : "";
@@ -54,15 +56,26 @@
     return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" });
   };
   function md(text) {
-    const inline = l => esc(l).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/(https:\/\/[^\s<)]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
-    let out = "", inList = false;
+    const inline = l => esc(l).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/(^|[\s(])\*([^\s*](?:[^*]*[^\s*])?)\*(?=[\s).,;:!?]|$)/g, "$1<i>$2</i>")
+      .replace(/\[([^\]]+)\]\((https:\/\/[^\s<)]+)\)|(https:\/\/[^\s<)]+)/g, (m, label, url, bare) => `<a href="${url || bare}" target="_blank" rel="noopener">${label || bare}</a>`);
+    let out = "", inList = false, table = [];
+    const cells = l => l.trim().replace(/^\||\|$/g, "").split("|").map(x => x.trim());
+    const endTable = () => {
+      if (!table.length) return;
+      const rows = table.filter(l => !/^[\s|:-]+$/.test(l)).map(cells);
+      out += `<table>${rows.map((x, i) => `<tr>${x.map(v => i || rows.length === table.length ? `<td>${inline(v)}</td>` : `<th>${inline(v)}</th>`).join("")}</tr>`).join("")}</table>`;
+      table = [];
+    };
     (text || "").split("\n").forEach(l => {
+      if (/^\s*\|.*\|\s*$/.test(l)) { if (inList) { out += "</ul>"; inList = false; } table.push(l); return; }
+      endTable();
       const m = l.match(/^\s*[-*]\s+(.*)/);
       if (m) { if (!inList) { out += "<ul>"; inList = true; } out += `<li>${inline(m[1])}</li>`; return; }
       if (inList) { out += "</ul>"; inList = false; }
       const h = l.match(/^#{1,6}\s+(.*)/);
       out += h ? `<p><b>${inline(h[1].replace(/\*\*/g, ""))}</b></p>` : l.trim() ? `<p>${inline(l)}</p>` : "";
     });
+    endTable();
     return out + (inList ? "</ul>" : "");
   }
   function toast(msg, err) {
@@ -173,14 +186,16 @@
       state.projects = ms.map(parseProject).sort((a, b) => (gi(a.group) - gi(b.group)) || (a.order - b.order) || (a.n - b.n));
       const feedRaw = all.find(i => i.labels.some(l => (l.name || l) === "feed"));
       state.feedIssue = feedRaw ? feedRaw.number : null;
-      state.tasks = all.filter(i => !i.labels.some(l => (l.name || l) === "feed")).map(parseTask);
+      const has = (i, name) => i.labels.some(l => (l.name || l) === name);
+      state.tasks = all.filter(i => !has(i, "feed") && !has(i, COMP_LABEL)).map(parseTask);
+      state.competitors = sortCompetitors(all.filter(i => has(i, COMP_LABEL)).map(parseCompetitor));
       const asked = Date.now();
       const cs = await gh(`${REPO}/issues/comments?sort=created&direction=desc&per_page=100`);
       readChecks(cs, asked);
       state.comments = cs.map(parseFeed).filter(c => c.meta.kind !== "check");
       state.loadedAt = new Date();
-      // Redrawing wipes selected text, so a background refresh waits until nothing is selected.
-      if (!quiet || !selectingText()) render();
+      // Redrawing wipes selected text, so a background refresh waits until nothing is selected and no answer is being typed.
+      if (!quiet || !(selectingText() || document.activeElement.matches(".qin"))) render();
     } catch (e) {
       if (e.status === 401) { localStorage.removeItem(TOKEN_KEY); state.token = ""; showSetup("That key was not accepted by GitHub. Please make a new one."); return; }
       if (e.status === 404) { showSetup(`GitHub could not find ${CFG.owner}/${CFG.repo} with this key. Check that the key has access to that repository.`); return; }
@@ -232,12 +247,12 @@
     pf.innerHTML = `<option value="">All projects</option>` + [...new Set(openP.map(p => p.group))].map(g => `<optgroup label="${esc(g)}">${openP.filter(p => p.group === g).map(p => `<option value="${p.n}" ${String(p.n) === state.project ? "selected" : ""}>${esc(p.icon)} ${esc(p.title)}</option>`).join("")}</optgroup>`).join("");
     document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b.dataset.view === state.view));
     document.querySelectorAll(".view").forEach(v => (v.hidden = v.id !== "view-" + state.view));
-    $("#filters").hidden = state.view === "people";
-        const lastSeen = localStorage.getItem("diymhq.reportsSeen") || "";
-    const unread = reportItems().filter(c => c.at > lastSeen).length;
-    const rb = document.querySelector('.tab[data-view="reports"]');
-    if (rb) rb.innerHTML = `Reports${unread && state.view !== "reports" ? ` <span class="badge">${unread}</span>` : ""}`;
-    ({ board: renderBoard, people: renderPeople, calendar: renderCalendar, insights: renderInsights, activity: renderActivity, reports: renderReports })[state.view]();
+    $("#filters").hidden = ["people", "competition", "sakurajima"].includes(state.view);
+    [["reports", "Reports", reportItems()], ["sakurajima", "Sakurajima", maiItems()]].forEach(([view, label, items]) => {
+      const unread = state.view === view ? 0 : items.filter(c => c.at > seenAt(view)).length;
+      document.querySelector(`.tab[data-view="${view}"]`).innerHTML = label + (unread ? ` <span class="badge">${unread}</span>` : "");
+    });
+    ({ board: renderBoard, people: renderPeople, calendar: renderCalendar, insights: renderInsights, activity: renderActivity, reports: renderReports, competition: renderCompetition, sakurajima: renderSakurajima })[state.view]();
   }
 
   function renderPeopleFilter() {
@@ -511,27 +526,28 @@
   }
 
   // ---------- reports ----------
-  const reportItems = () => state.comments.filter(c => c.kind === "report" || c.kind === "daily");
+  // Sakurajima Mai's reports (the morning briefs) live in her own tab, company reports in Reports.
+  const allReports = () => state.comments.filter(c => c.kind === "report" || c.kind === "daily");
+  const reportItems = () => allReports().filter(c => c.role !== "coach");
+  const maiItems = () => allReports().filter(c => c.role === "coach");
+  // Her tab starts from what was already seen in Reports, so old briefs don't come back as new.
+  const seenAt = view => localStorage.getItem(`diymhq.${view}Seen`) || localStorage.getItem("diymhq.reportsSeen") || "";
+  const markSeen = (view, items) => { if (items[0] && items[0].at > seenAt(view)) localStorage.setItem(`diymhq.${view}Seen`, items[0].at); };
   function renderReports() {
-    const lastSeen = localStorage.getItem("diymhq.reportsSeen") || "";
     const q = state.q.toLowerCase();
     const items = reportItems().filter(c => (!state.person || c.role === state.person) && (!q || (c.title + " " + c.text).toLowerCase().includes(q)));
-    $("#view-reports").innerHTML = `<div class="reports"><div class="rsize"><span>Report text size</span>
-      <div class="fontsize" role="group" aria-label="Report text size">
-        <button id="rfs-down" title="Smaller report text" aria-label="Smaller report text">A&minus;</button>
-        <button id="rfs-reset" class="fs-reset" title="Back to normal size"></button>
-        <button id="rfs-up" title="Larger report text" aria-label="Larger report text">A+</button>
-      </div></div>${items.map(c => `
+    const lastSeen = seenAt("reports");
+    const root = $("#view-reports");
+    root.innerHTML = `<div class="reports">${sizeHtml()}${items.map(c => `
       <article class="rcard ${c.at > lastSeen ? "unread" : ""}" data-id="${c.id}">
         <div class="rhead">${avatar(c.role)}<div class="rmeta"><b>${esc(c.title || (c.kind === "daily" ? "Daily check" : "Report"))}</b>
           <span>${esc(firstName(c.role))} · ${esc(new Date(c.at).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</span></div>
           ${c.at > lastSeen ? `<span class="tag teal">New</span>` : ""}<span class="kind ${c.kind}">${c.kind}</span></div>
         ${c.stats ? `<div class="stats">${Object.entries(c.stats).map(([k, v]) => `<span class="tag">${esc(k)}: <b>${esc(v)}</b></span>`).join("")}</div>` : ""}
-        <div class="rbody context ${state.openReports.has(c.id) ? "" : "clamp"}">${isBrief(c) ? briefHtml(c) : md(c.text)}</div>
-        ${isBrief(c) ? `<div class="ckbar"></div>` : ""}
+        <div class="rbody context ${state.openReports.has(c.id) ? "" : "clamp"}">${md(c.text)}</div>
         <div class="rfoot"><button class="linkbtn rmore">${state.openReports.has(c.id) ? "Show less" : "Show more"}</button><button class="linkbtn rcopy">Copy text</button></div>
-      </article>`).join("") || `<div class="empty">No reports yet. Scheduled checks post here.</div>`}</div>`;
-    $("#view-reports").querySelectorAll(".rcard").forEach(r => {
+      </article>`).join("") || `<div class="empty">${state.person === "coach" ? "Sakurajima Mai's briefs are in the Sakurajima tab." : "No reports yet. Scheduled checks post here."}</div>`}</div>`;
+    root.querySelectorAll(".rcard").forEach(r => {
       const b = r.querySelector(".rbody"), btn = r.querySelector(".rmore"), id = Number(r.dataset.id);
       // Remembered per report, so the automatic refresh keeps open reports open.
       btn.onclick = () => {
@@ -542,29 +558,37 @@
         localStorage.setItem("diymhq.openReports", JSON.stringify([...state.openReports]));
       };
     });
-    wireChecks(items);
-    $("#view-reports").querySelectorAll(".rcopy").forEach(btn => {
+    root.querySelectorAll(".rcopy").forEach(btn => {
       btn.onclick = async () => {
-        try { await navigator.clipboard.writeText(reportText(btn.closest(".rcard").querySelector(".rbody"))); toast("Report copied"); }
+        try { await navigator.clipboard.writeText(btn.closest(".rcard").querySelector(".rbody").innerText.trim()); toast("Report copied"); }
         catch (e) { toast("Could not copy. Select the text and press Ctrl+C instead.", true); }
       };
     });
-    $("#rfs-down").onclick = () => setReportSize(reportSize() - FS_STEP);
-    $("#rfs-up").onclick = () => setReportSize(reportSize() + FS_STEP);
-    $("#rfs-reset").onclick = () => setReportSize(100);
-    setReportSize(reportSize());
-    const newest = reportItems()[0];
-    if (newest) localStorage.setItem("diymhq.reportsSeen", newest.at > lastSeen ? newest.at : lastSeen);
+    wireSize(root);
+    markSeen("reports", reportItems());
   }
 
   // Report text has its own size (--rfs in app.css), separate from the top bar's A- / A+.
+  const sizeHtml = () => `<div class="rsize"><span>Report text size</span>
+      <div class="fontsize" role="group" aria-label="Report text size">
+        <button data-rfs="down" title="Smaller report text" aria-label="Smaller report text">A&minus;</button>
+        <button data-rfs="reset" class="fs-reset" title="Back to normal size"></button>
+        <button data-rfs="up" title="Larger report text" aria-label="Larger report text">A+</button>
+      </div></div>`;
+  function wireSize(root) {
+    root.querySelector('[data-rfs="down"]').onclick = () => setReportSize(reportSize() - FS_STEP);
+    root.querySelector('[data-rfs="up"]').onclick = () => setReportSize(reportSize() + FS_STEP);
+    root.querySelector('[data-rfs="reset"]').onclick = () => setReportSize(100);
+    setReportSize(reportSize());
+  }
   const reportSize = () => Number(localStorage.getItem("diymhq.reportFontSize")) || 100;
   function setReportSize(pct) {
     pct = Math.min(RFS_MAX, Math.max(FS_MIN, pct || 100));
     localStorage.setItem("diymhq.reportFontSize", pct);
     document.documentElement.style.setProperty("--rfs", pct / 100);
-    $("#rfs-reset").textContent = pct + "%";
-    $("#rfs-down").disabled = pct <= FS_MIN; $("#rfs-up").disabled = pct >= RFS_MAX;
+    document.querySelectorAll('[data-rfs="reset"]').forEach(b => (b.textContent = pct + "%"));
+    document.querySelectorAll('[data-rfs="down"]').forEach(b => (b.disabled = pct <= FS_MIN));
+    document.querySelectorAll('[data-rfs="up"]').forEach(b => (b.disabled = pct >= RFS_MAX));
     fitReports();
   }
   // "Show more" is only offered when a folded report is cut off, which depends on the text size.
@@ -572,15 +596,13 @@
     document.querySelectorAll("#view-reports .rcard").forEach(r => {
       const b = r.querySelector(".rbody"), cut = b.classList.contains("clamp") && b.scrollHeight > b.clientHeight + 4;
       r.querySelector(".rmore").hidden = b.classList.contains("clamp") && !cut;
-      // A folded brief's hidden buttons must not take keyboard focus.
-      b.querySelectorAll(".ck, .ckbox").forEach(x => (x.tabIndex = cut ? -1 : 0));
     });
   }
 
   // ---------- brief checkpoints ----------
-  // A brief is a report titled "Morning brief ...". Each "## " section gets Read / Understood / Not clear and
-  // each "- [ ] " line gets Done. Ticks are saved in the feed as one comment per brief:
-  //   <!-- feed {"role":"luka","kind":"check","report":<comment id>,"sections":{"<name>":{"read":true,"clear":true|false}},"exercises":{"<text>":true}} -->
+  // A brief is a report titled "Morning brief ...". Each "## " section gets an "Ask Mai" box and
+  // each "- [ ] " line gets a tick box, or an answer box when it starts with Test or Exercise. Ticks and answers are saved in the feed as one comment per brief:
+  //   <!-- feed {"role":"luka","kind":"check","report":<comment id>,"sections":{"<name>":{"read":true}},"questions":{"<section name>":"<what Luka asks>"},"exercises":{"<text>":true},"answers":{"<text>":{"a":"<what Luka typed>","r":"right|almost|wrong|open","tries":1,"shown":true}}} -->
   // followed by the same thing as a readable list.
   const isBrief = c => /^morning brief/i.test(c.title);
   const EX_LINE = /^\s*[-*]\s+\[[ xX]\]\s+(.*)/;
@@ -608,30 +630,125 @@
     });
     return out.filter(s => s.name || s.lines.some(l => l.trim()));
   }
-  function briefHtml(c) {
-    return briefSections(c.text).map(s => {
+  // A question is a "- [ ] **Test:** ..." or "**Exercise:** ..." line. The right answers come in the post's hidden header,
+  // one entry per question in the same order: "answers":[{"ok":["accepted","also accepted"],"why":"short reason"}, null].
+  // null (or no entry) = an open question: the answer is saved for Mai to read.
+  const QUESTION = /^\s*(?:[-*]\s+)?\*{0,2}(?:Test|Exercise):?\*{0,2}:?\s*/i;
+  function briefKey(c) {
+    const key = {}, given = Array.isArray(c.meta.answers) ? c.meta.answers : [];
+    let i = 0;
+    briefSections(c.text).forEach(s => s.parts.forEach(p => {
+      if (!p.ex || !QUESTION.test(p.text)) return;
+      const k = given[i++];
+      key[p.ex] = k && Array.isArray(k.ok) && k.ok.length ? { ok: k.ok.map(String), why: k.why ? String(k.why) : "" } : null;
+    }));
+    return key;
+  }
+  // Capitals, spaces, punctuation, accents and katakana or hiragana make no difference.
+  const normAnswer = s => s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").normalize("NFC").toLowerCase()
+    .replace(/[\u30a1-\u30f6]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0x60)).replace(/[^\p{L}\p{N}\p{M}\u30fc]/gu, "");
+  function editDistance(a, b) {
+    let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= a.length; i++) {
+      const next = [i];
+      for (let j = 1; j <= b.length; j++) next[j] = Math.min(next[j - 1] + 1, row[j] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      row = next;
+    }
+    return row[b.length];
+  }
+  function judge(text, key) {
+    if (!key) return "open";
+    const a = normAnswer(text), oks = key.ok.map(normAnswer);
+    if (oks.includes(a)) return "right";
+    return oks.some(o => o.length >= 4 && editDistance(a, o) === 1) ? "almost" : "wrong";
+  }
+  function briefHtml(c, sections) {
+    const key = briefKey(c);
+    return sections.map(s => {
       let html = "", buf = [];
       const flush = () => { html += md(buf.join("\n")); buf = []; };
       s.parts.forEach(p => {
         if (!p.ex) { buf.push(p.line); return; }
         flush();
-        html += `<label class="ckex"><input type="checkbox" class="ckbox" data-ex="${esc(p.ex)}"><span>${md(p.text)}</span></label>`;
+        if (p.ex in key) {
+          const draft = esc(state.drafts[c.id + p.ex] || "");
+          html += `<form class="qa" data-ex="${esc(p.ex)}"><div class="qtext">${md(p.text.replace(QUESTION, ""))}</div>
+            <div class="qrow">${key[p.ex] ? `<input class="qin" value="${draft}" placeholder="Type your answer" aria-label="Your answer" autocomplete="off" autocapitalize="off" spellcheck="false">` : `<textarea class="qin" rows="3" placeholder="Type your answer" aria-label="Your answer">${draft}</textarea>`}
+            <button class="btn primary">${key[p.ex] ? "Check" : "Save answer"}</button></div><div class="qout" aria-live="polite"></div></form>`;
+        } else html += `<label class="ckex"><span>${md(p.text)}</span><input type="checkbox" class="ckbox" data-ex="${esc(p.ex)}"></label>`;
       });
       flush();
       if (!s.name) return html;
-      return `<section class="cksec"><h3>${esc(s.name)}</h3>${html}
-        <div class="ckrow" role="group" aria-label="Checkpoint: ${esc(s.name)}" data-sec="${esc(s.name)}">
-          <button class="ck" data-ck="read">Read</button><button class="ck" data-ck="yes">Understood</button><button class="ck no" data-ck="no">Not clear</button>
-        </div></section>`;
+      return `<section class="cksec">${sections.length > 1 ? `<h3>${esc(s.name)}</h3>` : ""}${html}
+        <details class="ask" data-sec="${esc(s.name)}" ${state.drafts[c.id + "?" + s.name] ? "open" : ""}><summary>Ask Mai about this</summary>
+          <form class="qrow"><textarea class="qin" rows="2" placeholder="What is unclear, or what do you want more of?" aria-label="Your question about ${esc(s.name)}">${esc(state.drafts[c.id + "?" + s.name] || "")}</textarea><button class="btn primary">Send</button></form></details>
+        <div class="asked"></div></section>`;
     }).join("");
   }
-  // Copied text leaves the checkpoint buttons out.
-  function reportText(body) {
-    const rows = [...body.querySelectorAll(".ckrow")];
-    rows.forEach(r => (r.hidden = true));
-    const t = body.innerText.trim();
-    rows.forEach(r => (r.hidden = false));
-    return t;
+
+  // ---------- Sakurajima tab ----------
+  // Each brief is cut into its sections, and every section has its own page: today's on top, earlier days folded below.
+  const MAI_PAGES = [["news", "News"], ["stocks", "Stocks"], ["lessons", "Founder lessons"], ["languages", "Japanese and Dutch"], ["reading", "Reading"], ["fitness", "Fitness"], ["other", "Other"]];
+  const maiPageOf = name =>
+    /stock|invest|market/i.test(name) ? "stocks" : /japanese|dutch|language/i.test(name) ? "languages" : /lesson|founder/i.test(name) ? "lessons"
+    : /learning|essay|reading/i.test(name) ? "reading" : /fitness|workout|training/i.test(name) ? "fitness" : /news|tech|fashion|chess|making|design/i.test(name) ? "news" : "other";
+  // One entry per brief on each page: { c, sections }.
+  function maiPages() {
+    const pages = Object.fromEntries(MAI_PAGES.map(([k]) => [k, []]));
+    maiItems().forEach(c => {
+      if (!isBrief(c)) { pages.other.push({ c, sections: [] }); return; }
+      const by = {};
+      briefSections(c.text).filter(s => s.name).forEach(s => (by[maiPageOf(s.name)] = by[maiPageOf(s.name)] || []).push(s));
+      Object.entries(by).forEach(([k, sections]) => pages[k].push({ c, sections }));
+    });
+    return pages;
+  }
+  const briefDay = c => new Date(c.at).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+  function maiEntryTitle(page, e) {
+    if (!e.sections.length) return e.c.title || "Report";
+    const text = e.sections.map(s => [s.name, ...s.lines].join("\n")).join("\n");
+    const lesson = page === "lessons" && text.match(/lesson\s+\d+\s*:[^\n]*/i);
+    return lesson ? plain(lesson[0]).replace(/^./, x => x.toUpperCase()) : e.sections.map(s => s.name).join(", ");
+  }
+  function renderSakurajima() {
+    const r = ROLE.coach, personal = state.projects.filter(p => /^personal development$/i.test(p.title)).map(p => p.n);
+    const open = state.tasks.filter(t => t.status !== "done" && !t.closedNotPlanned);
+    const list = ts => ts.length ? `<div class="plist">${ts.map(t => `<a data-open="${t.n}" class="${t.status}">${esc(t.title)}${t.due ? ` <span class="tag ${isLate(t) ? "red" : ""}">${esc(fmtDate(t.due))}</span>` : ""}</a>`).join("")}</div>` : `<div class="muted">Nothing open</div>`;
+    const pages = maiPages(), shown = MAI_PAGES.filter(([k]) => pages[k].length), newest = maiItems()[0];
+    if (!shown.some(([k]) => k === state.maiPage)) state.maiPage = shown.length ? shown[0][0] : "";
+    const entries = pages[state.maiPage] || [];
+    const card = e => `<article class="rcard" data-id="${e.c.id}">
+        <div class="rmeta"><b>${esc(maiEntryTitle(state.maiPage, e))}</b><span>${esc(briefDay(e.c))}</span></div>
+        <div class="rbody context">${e.sections.length ? briefHtml(e.c, e.sections) : md(e.c.text)}</div><div class="ckbar"></div></article>`;
+    const root = $("#view-sakurajima");
+    root.innerHTML = `<div class="mai"><aside class="pcard">
+        <div class="phead">${avatar("coach", "xl")}<div><div class="pname">${esc(r.name)}</div><div class="prole">${esc(r.area)}</div></div></div>
+        <div><h3>Your personal to-dos</h3>${list(open.filter(t => t.role === "luka" && personal.includes(t.ms)))}</div>
+        <div><h3>What Mai is working on</h3>${list(open.filter(t => t.role === "coach"))}</div>
+      </aside><div class="reports">
+        <div class="chips" role="group" aria-label="Sections">${shown.map(([k, label]) => `<button class="chip all ${k === state.maiPage ? "on" : ""}" data-page="${k}" aria-pressed="${k === state.maiPage}">${label}<i class="mdot" hidden></i></button>`).join("")}</div>
+        ${sizeHtml()}
+        ${entries.length ? card(entries[0]) : `<div class="empty">No briefs yet. The morning brief posts here.</div>`}
+        ${entries.length > 1 ? `<h3>Earlier</h3>${entries.slice(1).map(e => `<details class="mold" data-key="${state.maiPage}${e.c.id}" ${state.maiOpen.has(state.maiPage + e.c.id) ? "open" : ""}><summary><b>${esc(maiEntryTitle(state.maiPage, e))}</b><span>${esc(briefDay(e.c))}</span></summary>${card(e)}</details>`).join("")}` : ""}
+      </div></div>`;
+    root.querySelectorAll("[data-open]").forEach(a => a.addEventListener("click", () => openTask(Number(a.dataset.open))));
+    root.querySelectorAll("[data-page]").forEach(b => (b.onclick = () => { state.maiPage = b.dataset.page; localStorage.setItem("diymhq.maiPage", state.maiPage); renderSakurajima(); }));
+    // Remembered per entry, so the automatic refresh keeps opened days open.
+    root.querySelectorAll(".mold").forEach(d => (d.ontoggle = () => state.maiOpen[d.open ? "add" : "delete"](d.dataset.key)));
+    wireSize(root);
+    wireChecks(entries.map(e => e.c));
+    // Opening a page marks today's sections there as read, so Mai knows what Luka has seen.
+    if (entries[0] && entries[0].c === newest) entries[0].sections.forEach(x => { if (!ticks(newest.id).sections[x.name]) tick(newest, "sections", x.name, { read: true }); });
+    if (newest) markSeen("sakurajima", maiItems());
+  }
+  // A dot on a page's button: the newest brief has a section there that isn't read yet.
+  function paintMaiDots() {
+    const newest = maiItems()[0], pages = maiPages();
+    document.querySelectorAll("#view-sakurajima [data-page]").forEach(b => {
+      const e = pages[b.dataset.page].find(x => x.c === newest), d = newest && ticks(newest.id);
+      b.querySelector(".mdot").hidden = !(e && e.sections.some(s => !d.sections[s.name]));
+      b.title = b.querySelector(".mdot").hidden ? "" : "Not read yet";
+    });
   }
 
   // state.checks[report id] = { data: saved ticks, ops: clicks not saved yet, saving, failed }
@@ -642,7 +759,7 @@
     raw.map(parseFeed).filter(isCheck).forEach(c => { const k = checkOf(c.meta.report); if (!k.saving && !(k.savedAt > asked)) k.data = c.meta; });
   }
   function applyOps(data, ops) {
-    const d = { sections: { ...data.sections }, exercises: { ...data.exercises } };
+    const d = { sections: { ...data.sections }, exercises: { ...data.exercises }, answers: { ...data.answers }, questions: { ...data.questions } };
     ops.forEach(o => {
       const box = d[o.box];
       if (o.value) box[o.key] = o.value; else delete box[o.key];
@@ -655,10 +772,15 @@
     secs.forEach(s => {
       const t = d.sections[s.name];
       out.push(`- ${s.name}: ${!t ? "not read yet" : t.clear === true ? "read, understood" : t.clear === false ? "read, NOT CLEAR" : "read"}`);
-      s.parts.filter(p => p.ex).forEach(p => out.push(`  - ${d.exercises[p.ex] ? "[x]" : "[ ]"} ${p.ex}`));
+      if (d.questions[s.name]) out.push(`  - Luka asks: "${d.questions[s.name].replace(/\s+/g, " ")}"`);
+      s.parts.filter(p => p.ex).forEach(p => {
+        const a = d.answers[p.ex], verdict = a && { right: "right", almost: "almost right", wrong: "wrong", open: "open question, for Mai to check" }[a.r];
+        out.push(`  - ${d.exercises[p.ex] ? "[x]" : "[ ]"} ${p.ex}`);
+        if (a) out.push(`    - Luka's answer: "${a.a.replace(/\s+/g, " ")}" (${verdict}, tries: ${a.tries}${a.shown ? ", looked at the answer" : ""})`);
+      });
     });
     // ">" is escaped so a text can never close the hidden header early.
-    const meta = JSON.stringify({ role: "luka", kind: "check", report: c.id, title: `Checkpoints: ${c.title}`, sections: d.sections, exercises: d.exercises }).replace(/>/g, "\\u003e");
+    const meta = JSON.stringify({ role: "luka", kind: "check", report: c.id, title: `Checkpoints: ${c.title}`, sections: d.sections, exercises: d.exercises, answers: d.answers, questions: d.questions }).replace(/>/g, "\\u003e");
     return `<!-- feed ${meta} -->\nLuka's checkpoints for ${c.title}\n\n${out.join("\n")}`;
   }
   async function saveChecks(c) {
@@ -675,7 +797,7 @@
       else await gh(`${REPO}/issues/${c.issueN}/comments`, { method: "POST", body });
       k.data = d; k.savedAt = Date.now(); k.ops.splice(0, sent);
     } catch (e) {
-      k.failed = true; toast(`Your ticks are not saved yet. ${e.message}`, true);
+      k.failed = true; toast(`Your ticks and answers are not saved yet. ${e.message}`, true);
     }
     k.saving = false; paintChecks(c);
     if (k.ops.length && !k.failed) saveChecks(c);
@@ -686,30 +808,61 @@
     clearTimeout(k.t); k.t = setTimeout(() => saveChecks(c), 700); // several quick clicks become one save
   }
   function paintChecks(c) {
-    const card = document.querySelector(`#view-reports .rcard[data-id="${c.id}"]`);
+    const card = document.querySelector(`#view-sakurajima .rcard[data-id="${c.id}"]`);
     if (!card) return;
-    const d = ticks(c.id), k = checkOf(c.id), rows = [...card.querySelectorAll(".ckrow")], boxes = [...card.querySelectorAll(".ckbox")];
-    let read = 0, clear = 0, unclear = 0, done = 0;
-    rows.forEach(r => {
-      const t = d.sections[r.dataset.sec], on = { read: !!t, yes: !!t && t.clear === true, no: !!t && t.clear === false };
-      read += on.read; clear += on.yes; unclear += on.no;
-      r.querySelectorAll(".ck").forEach(b => { b.classList.toggle("on", on[b.dataset.ck]); b.setAttribute("aria-pressed", on[b.dataset.ck]); });
+    const d = ticks(c.id), k = checkOf(c.id), boxes = [...card.querySelectorAll(".ckbox")];
+    let done = 0, right = 0;
+    card.querySelectorAll(".ask").forEach(a => {
+      const q = d.questions[a.dataset.sec], out = a.nextElementSibling;
+      a.querySelector("summary").textContent = q ? "Change your question" : "Ask Mai about this";
+      out.innerHTML = q ? `<b>You asked:</b> ${esc(q)} <span class="muted">Mai answers in the next brief.</span> <button class="linkbtn">Remove</button>` : "";
+      if (q) out.querySelector("button").onclick = () => tick(c, "questions", a.dataset.sec, null);
     });
     boxes.forEach(b => { b.checked = !!d.exercises[b.dataset.ex]; done += b.checked; });
-    card.querySelector(".ckbar").innerHTML = `<span>Read <b>${read}/${rows.length}</b></span><span>Understood <b>${clear}/${rows.length}</b></span>
-      ${unclear ? `<span class="ckwarn">Not clear <b>${unclear}</b></span>` : ""}${boxes.length ? `<span>Exercises <b>${done}/${boxes.length}</b></span>` : ""}
+    const key = briefKey(c), forms = [...card.querySelectorAll(".qa")], keyed = forms.filter(f => key[f.dataset.ex]);
+    forms.forEach(f => {
+      const ex = f.dataset.ex, a = d.answers[ex], good = key[ex];
+      f.className = "qa " + (a ? a.r : "");
+      right += !!(a && a.r === "right");
+      const input = f.querySelector(".qin");
+      if (a && !(c.id + ex in state.drafts) && !input.value) input.value = a.a;
+      const solution = good ? `<div>Answer: <b>${esc(good.ok[0])}</b>${good.why ? `. ${esc(good.why)}` : ""}</div>` : "";
+      f.querySelector(".qout").innerHTML = !a ? "" : a.r === "open" ? `<b>Saved.</b> Mai reads it before the next brief.`
+        : a.r === "right" ? `<b>Correct!</b>${solution}`
+        : `<b>${a.r === "almost" ? "Almost. One letter is wrong, missing or extra." : "Not right yet. Try again."}</b>${a.shown ? solution : ` <button type="button" class="linkbtn qshow">Show the answer</button>`}`;
+      const show = f.querySelector(".qshow"); if (show) show.onclick = () => tick(c, "answers", ex, { ...a, shown: true });
+    });
+    card.querySelector(".ckbar").innerHTML = `${keyed.length ? `<span>Correct <b>${right}/${keyed.length}</b></span>` : ""}${boxes.length ? `<span>Done <b>${done}/${boxes.length}</b></span>` : ""}
       ${k.failed ? `<button class="linkbtn ckretry">Not saved. Try again</button>` : k.saving || k.ops.length ? `<span class="muted">Saving…</span>` : ""}`;
+    paintMaiDots();
     const again = card.querySelector(".ckretry"); if (again) again.onclick = () => saveChecks(c);
   }
   function wireChecks(items) {
     items.filter(isBrief).forEach(c => {
-      const card = document.querySelector(`#view-reports .rcard[data-id="${c.id}"]`);
-      card.querySelectorAll(".ck").forEach(b => (b.onclick = () => {
-        const key = b.closest(".ckrow").dataset.sec, t = ticks(c.id).sections[key], what = b.dataset.ck;
-        // Understood and Not clear also count as read; clicking an active button takes it back.
-        if (what === "read") tick(c, "sections", key, t ? null : { read: true });
-        else { const v = what === "yes"; tick(c, "sections", key, t && t.clear === v ? { read: true } : { read: true, clear: v }); }
-      }));
+      const card = document.querySelector(`#view-sakurajima .rcard[data-id="${c.id}"]`), key = briefKey(c);
+      card.querySelectorAll(".qa").forEach(f => {
+        const ex = f.dataset.ex, input = f.querySelector(".qin");
+        input.oninput = () => (state.drafts[c.id + ex] = input.value);
+        f.onsubmit = e => {
+          e.preventDefault();
+          const text = input.value.trim(), before = ticks(c.id).answers[ex];
+          if (!text) { input.focus(); return; }
+          const r = judge(text, key[ex]);
+          delete state.drafts[c.id + ex];
+          tick(c, "answers", ex, { a: text, r, tries: (before ? before.tries : 0) + 1, ...(before && before.shown ? { shown: true } : {}) });
+          tick(c, "exercises", ex, r === "right" || r === "open");
+        };
+      });
+      card.querySelectorAll(".ask").forEach(a => {
+        const sec = a.dataset.sec, input = a.querySelector(".qin"), draft = c.id + "?" + sec;
+        input.oninput = () => (state.drafts[draft] = input.value);
+        a.querySelector("form").onsubmit = e => {
+          e.preventDefault();
+          const text = input.value.trim(); if (!text) { input.focus(); return; }
+          delete state.drafts[draft]; input.value = ""; a.open = false;
+          tick(c, "questions", sec, text);
+        };
+      });
       card.querySelectorAll(".ckbox").forEach(b => (b.onchange = () => tick(c, "exercises", b.dataset.ex, b.checked)));
       paintChecks(c);
     });
@@ -756,6 +909,174 @@
       await gh(`${REPO}/issues/${state.feedIssue}/comments`, { method: "POST", body: { body: `<!-- feed ${JSON.stringify(meta)} -->\n${text}` } });
       $("#post-text").value = ""; toast("Posted"); load();
     } catch (e) { toast(e.message, true); }
+  }
+
+  // ---------- competition ----------
+  // Each company is one issue with the label "competitor" (closed as "not planned", so it never shows as a task).
+  // Its facts are a ```json block in the issue body; the format is described in CLAUDE.md.
+  const COMP_LABEL = "competitor";
+  const COMP_FACTS = [
+    { key: "who",     name: "Who buys it" },
+    { key: "what",    name: "What they sell" },
+    { key: "price",   name: "Price to start" },
+    { key: "hands",   name: "Kids make the toy by hand" },
+    { key: "screen",  name: "Works without a screen" },
+    { key: "school",  name: "Made for schools" },
+    { key: "lessons", name: "Comes with lessons" },
+    { key: "sale",    name: "On sale today" },
+    { key: "tech",    name: "What makes it smart" },
+    { key: "size",    name: "How big they are" },
+    { key: "money",   name: "Money behind them" },
+    { key: "weak",    name: "Weak spot" }
+  ];
+  const BASIS = { fact: "Fact", guess: "Our guess", unknown: "Not known yet" };
+  const CSTATUS = { growing: "Growing", steady: "Steady", struggling: "Struggling", closed: "Closed", unclear: "Not clear" };
+  const options = (map, cur) => Object.entries(map).map(([k, v]) => `<option value="${k}" ${k === cur ? "selected" : ""}>${esc(v)}</option>`).join("");
+  const fullDate = s => /^\d{4}-\d{2}-\d{2}$/.test(s || "") ? new Date(s + "T00:00:00").toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "";
+  const siteName = u => u.replace(/^https:\/\/(www\.)?/i, "").split(/[/?#]/)[0];
+  const source = s => !s ? "" : safeUrl(s) ? `<a href="${esc(s)}" target="_blank" rel="noopener">${esc(siteName(s))} ↗</a>` : esc(s);
+
+  function parseCompetitor(i) {
+    const m = (i.body || "").match(/```json\s*\n([\s\S]*?)\n```/);
+    let d = {}, broken = !m;
+    if (m) { try { d = JSON.parse(m[1]) || {}; } catch (e) { broken = true; } }
+    return { group: "Other", status: "unclear", ...d, n: i.number, name: i.title, url: i.html_url, broken,
+      cells: d.cells && typeof d.cells === "object" ? d.cells : {}, log: Array.isArray(d.log) ? d.log : [] };
+  }
+  function competitorBody(c) {
+    const { n, name, url, broken, ...d } = c;
+    return `One company in the HQ Competition tab. The page reads the block below.\n\n\`\`\`json\n${JSON.stringify(d, null, 1)}\n\`\`\``;
+  }
+  const sortCompetitors = list => list.sort((a, b) => (a.order ?? 999) - (b.order ?? 999) || a.n - b.n);
+  // Reads the newest version first, so an edit never overwrites something Claude saved in the meantime.
+  async function saveCompetitor(n, change) {
+    const c = parseCompetitor(await gh(`${REPO}/issues/${n}`));
+    if (c.broken) throw new Error("This company's data can't be read, so nothing was saved. Ask Shoko to fix it.");
+    change(c);
+    const saved = parseCompetitor(await gh(`${REPO}/issues/${n}`, { method: "PATCH", body: { title: c.name, body: competitorBody(c) } }));
+    state.competitors = sortCompetitors(state.competitors.map(x => x.n === n ? saved : x));
+    render();
+  }
+  const cellOf = (c, key) => ({ t: "", k: "unknown", ...(c.cells[key] || {}) });
+  const socials = c => [["LinkedIn", c.linkedin], ["Instagram", c.instagram]].filter(x => safeUrl(x[1]))
+    .map(([name, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener" aria-label="${esc(c.name)} on ${name}">${name}</a>`).join("");
+
+  function renderCompetition() {
+    const all = state.competitors, groups = [...new Set(all.map(c => c.group))];
+    if (!groups.includes(state.compGroup)) state.compGroup = "";
+    const root = $("#view-competition"), of = g => all.filter(c => c.group === g);
+    const status = c => `<span class="cst ${CSTATUS[c.status] ? c.status : "unclear"}">${CSTATUS[c.status] || CSTATUS.unclear}</span>`;
+    root.innerHTML = `
+      <div class="cmhead"><h2>Competition</h2>
+        ${all.length ? `<div class="chips">${["", ...groups].map(g => `<button class="chip all ${g === state.compGroup ? "on" : ""}" data-cgroup="${esc(g)}">${esc(g || "All")} ${g ? of(g).length : all.length}</button>`).join("")}</div>` : ""}
+        <button class="btn" id="c-add">+ Add competitor</button></div>
+      ${!all.length ? `<div class="empty">No competitors yet. Add the first one.</div>` : `<div class="panel clist">
+        ${groups.filter(g => !state.compGroup || g === state.compGroup).map(g => `<section><h3 class="cgroup">${esc(g)}</h3>${of(g).map(c => `<div class="crow">
+          <button class="cname" data-comp="${c.n}">${esc(c.icon || "🏢")} ${esc(c.name)}</button>${status(c)}
+          <span class="cnow">${esc(c.broken ? "This company's data can't be read." : c.now || "Not checked yet")}</span>
+          <span class="csoc">${socials(c)}</span>
+          <span class="cchk">${c.checked ? `Checked ${esc(fullDate(c.checked))}` : "Never checked"}</span></div>`).join("")}</section>`).join("")}
+      </div>`}`;
+    root.querySelectorAll("[data-comp]").forEach(b => (b.onclick = () => openCompetitor(Number(b.dataset.comp))));
+    root.querySelectorAll("[data-cgroup]").forEach(b => (b.onclick = () => { state.compGroup = b.dataset.cgroup; renderCompetition(); }));
+    $("#c-add").onclick = () => openCompetitorForm();
+  }
+
+  function openCompetitor(n) {
+    const c = state.competitors.find(x => x.n === n); if (!c) return;
+    $("#drawer").innerHTML = `<div class="dhead"><b>${esc(c.group)}</b><button class="btn ghost icon" id="d-close" style="margin-left:auto">✕</button></div>
+      <div class="dbody">
+        <h2 class="vtitle">${esc(c.icon || "🏢")} ${esc(c.name)}</h2>
+        <div class="csoc">${safeUrl(c.site) ? source(c.site) : ""}${socials(c)}</div>
+        <div><div class="hlabel">How they are doing</div><p class="ctext2">${esc(c.now || "Not checked yet")}</p></div>
+        ${c.means ? `<div><div class="hlabel">What it means for us (our view)</div><p class="ctext2">${esc(c.means)}</p></div>` : ""}
+        <div><div class="hlabel">Facts</div>${COMP_FACTS.map(r => { const x = cellOf(c, r.key);
+          return `<button class="cfact" data-cell="${r.key}"><span>${r.name}</span><span class="${x.k === "unknown" ? "none" : ""}">${esc(x.t || "Not found yet")}${x.k === "guess" ? `<small class="gtag">Our guess</small>` : ""}</span></button>`; }).join("")}</div>
+        <div><div class="hlabel">Checks so far</div>${c.log.length ? [...c.log].sort((a, b) => String(b.d).localeCompare(String(a.d))).map(l => `<div class="comment"><div class="ctop">${esc(fullDate(l.d))}${l.src ? " · " + source(l.src) : ""}</div><div class="ctext">${esc(l.t)}</div></div>`).join("") : `<div class="empty">No checks yet</div>`}</div>
+      </div>
+      <div class="dfoot"><button class="btn" id="c-edit">Edit company</button><span class="grow"></span><button class="btn" id="d-cancel">Close</button></div>`;
+    showDrawer();
+    $("#drawer").querySelectorAll("[data-cell]").forEach(b => (b.onclick = () => openCell(n, b.dataset.cell)));
+    $("#c-edit").onclick = () => openCompetitorForm(c);
+  }
+
+  function openCell(n, key) {
+    const c = state.competitors.find(x => x.n === n), r = COMP_FACTS.find(x => x.key === key); if (!c || !r) return;
+    const x = cellOf(c, key);
+    $("#drawer").innerHTML = `<div class="dhead"><button class="btn ghost" id="c-back">← ${esc(c.name)}</button><button class="btn ghost icon" id="d-close" style="margin-left:auto">✕</button></div>
+      <div class="dbody">
+        <h2 class="vtitle">${esc(r.name)}</h2>
+        <p class="ctext2">${esc(x.t || "Not found yet")}</p>
+        <div class="fields">
+          <label>Based on</label><div>${BASIS[x.k] || BASIS.unknown}</div>
+          ${x.src ? `<label>Source</label><div>${source(x.src)}</div>` : ""}
+          ${fullDate(x.d) ? `<label>As of</label><div>${esc(fullDate(x.d))}</div>` : ""}
+        </div>
+        <details class="editbox"><summary>Correct this</summary>
+          <div class="fields">
+            <label for="x-k">Based on</label><select id="x-k">${options(BASIS, x.k)}</select>
+            <label for="x-src">Source</label><input type="url" id="x-src" value="${esc(x.src || "")}" placeholder="Link, or who said it">
+            <label for="x-d">As of</label><input type="date" id="x-d" value="${esc(x.d || today())}">
+          </div>
+          <textarea class="dnote" id="x-t" aria-label="Text">${esc(x.t)}</textarea>
+          <button class="btn primary" id="x-save">Save</button>
+        </details>
+      </div>
+      <div class="dfoot"><span class="grow"></span><button class="btn" id="d-cancel">Close</button></div>`;
+    showDrawer();
+    $("#c-back").onclick = () => openCompetitor(n);
+    $("#x-save").onclick = async () => {
+      const v = { t: $("#x-t").value.trim(), k: $("#x-k").value, src: $("#x-src").value.trim(), d: $("#x-d").value };
+      if (!v.t && v.k !== "unknown") { toast("Write the text first", true); return; }
+      $("#x-save").disabled = true;
+      try { await saveCompetitor(n, f => { f.cells[key] = v; }); toast("Saved"); openCompetitor(n); }
+      catch (e) { $("#x-save").disabled = false; toast(e.message, true); }
+    };
+  }
+
+  function openCompetitorForm(c) {
+    const groups = [...new Set([...state.competitors.map(x => x.group), "Other"])];
+    const v = c || { name: "", group: "", icon: "🏢", site: "", status: "unclear", now: "", means: "" };
+    $("#drawer").innerHTML = `<div class="dhead"><b>${c ? "Edit company" : "Add competitor"}</b><button class="btn ghost icon" id="d-close" style="margin-left:auto">✕</button></div>
+      <div class="dbody">
+        <div class="fields">
+          <label for="c-name">Name</label><input id="c-name" type="text" value="${esc(v.name)}">
+          <label for="c-site">Website</label><input id="c-site" type="url" value="${esc(v.site || "")}" placeholder="https://">
+          <label for="c-li">LinkedIn</label><input id="c-li" type="url" value="${esc(v.linkedin || "")}" placeholder="https://www.linkedin.com/company/...">
+          <label for="c-ig">Instagram</label><input id="c-ig" type="url" value="${esc(v.instagram || "")}" placeholder="https://www.instagram.com/...">
+          <label for="c-group">Category</label><input id="c-group" type="text" list="c-groups" value="${esc(v.group)}" placeholder="Pick one or type a new one"><datalist id="c-groups">${groups.map(g => `<option value="${esc(g)}">`).join("")}</datalist>
+          <label for="c-icon">Icon</label><input id="c-icon" type="text" value="${esc(v.icon || "🏢")}" maxlength="8" style="width:70px">
+          <label for="c-status">Trend</label><select id="c-status">${options(CSTATUS, v.status)}</select>
+        </div>
+        <div><label class="hlabel" for="c-now">How they are doing</label><textarea class="dnote" id="c-now">${esc(v.now || "")}</textarea></div>
+        <div><label class="hlabel" for="c-means">What it means for us</label><textarea class="dnote" id="c-means">${esc(v.means || "")}</textarea></div>
+        ${c ? "" : `<p class="muted small">Only the name is needed. Ask Claude to look up the rest.</p>`}
+      </div>
+      <div class="dfoot">${c ? `<button class="btn danger" id="c-drop">Stop tracking</button>` : ""}<span class="grow"></span><button class="btn" id="d-cancel">Cancel</button><button class="btn primary" id="c-save">${c ? "Save" : "Add"}</button></div>`;
+    showDrawer(); $("#c-name").focus();
+    $("#c-save").onclick = async () => {
+      const u = { name: $("#c-name").value.trim(), site: $("#c-site").value.trim(), linkedin: $("#c-li").value.trim(), instagram: $("#c-ig").value.trim(), group: $("#c-group").value.trim() || "Other", icon: $("#c-icon").value.trim(), status: $("#c-status").value, now: $("#c-now").value.trim(), means: $("#c-means").value.trim() };
+      if (!u.name) { toast("Give the company a name", true); return; }
+      if ([u.site, u.linkedin, u.instagram].some(x => x && !safeUrl(x))) { toast("Links must start with https://", true); return; }
+      $("#c-save").disabled = true;
+      try {
+        if (c) await saveCompetitor(c.n, f => Object.assign(f, u));
+        else {
+          const made = await gh(`${REPO}/issues`, { method: "POST", body: { title: u.name, labels: [COMP_LABEL], body: competitorBody({ ...u, cells: {}, log: [] }) } });
+          state.competitors = sortCompetitors([...state.competitors, parseCompetitor(made)]);
+          render();
+          await gh(`${REPO}/issues/${made.number}`, { method: "PATCH", body: { state: "closed", state_reason: "not_planned" } });
+        }
+        closeDrawer(); toast(c ? "Saved" : "Competitor added");
+      } catch (e) { $("#c-save").disabled = false; toast(e.message, true); }
+    };
+    // Taking the label off keeps the issue, so a company can be brought back.
+    if (c) $("#c-drop").onclick = async () => {
+      try {
+        await gh(`${REPO}/issues/${c.n}/labels/${COMP_LABEL}`, { method: "DELETE" });
+        state.competitors = state.competitors.filter(x => x.n !== c.n); closeDrawer(); render(); toast("No longer tracked");
+      } catch (e) { toast(e.message, true); }
+    };
   }
 
   // ---------- task changes ----------
@@ -955,7 +1276,7 @@
     });
     window.addEventListener("focus", () => { if (state.token && !$("#app").hidden) load(true); });
     setInterval(() => { if (state.token && !document.hidden && $("#drawer").hidden) load(true); }, 60000);
-    const h = location.hash.slice(1); if (["board", "people", "calendar", "insights", "activity", "reports"].includes(h)) state.view = h;
+    const h = location.hash.slice(1); if (["board", "people", "calendar", "insights", "activity", "reports", "competition", "sakurajima"].includes(h)) state.view = h;
   }
 
   // Undo a browser zoom-out (Chrome remembers zoom per site). Below 90% zoom the page scales itself back to 100%.
