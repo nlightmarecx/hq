@@ -712,6 +712,7 @@
       briefSections(c.text).filter(s => s.name).forEach(s => (by[maiPageOf(s.name)] = by[maiPageOf(s.name)] || []).push(s));
       Object.entries(by).forEach(([k, sections]) => pages[k].push({ c, sections }));
     });
+    if (state.lessons.length) pages.languages = []; // the lessons replaced the language tests of the old briefs
     return pages;
   }
   const briefDay = c => new Date(c.at).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
@@ -740,7 +741,7 @@
       </aside><div class="reports">
         <div class="chips" role="group" aria-label="Sections">${shown.map(([k, label]) => `<button class="chip all ${k === state.maiPage ? "on" : ""}" data-page="${k}" aria-pressed="${k === state.maiPage}">${label}<i class="mdot" hidden></i></button>`).join("")}</div>
         ${sizeHtml()}
-        ${onLessons ? `<div id="lessons"></div>${entries.length ? "<h3>From the morning brief</h3>" : ""}` : ""}
+        ${onLessons ? `<div id="lessons"></div>` : ""}
         ${entries.length ? card(entries[0]) : onLessons ? "" : `<div class="empty">No briefs yet. The morning brief posts here.</div>`}
         ${entries.length > 1 ? `<h3>Earlier</h3>${entries.slice(1).map(e => `<details class="mold" data-key="${state.maiPage}${e.c.id}" ${state.maiOpen.has(state.maiPage + e.c.id) ? "open" : ""}><summary><b>${esc(maiEntryTitle(state.maiPage, e))}</b><span>${esc(briefDay(e.c))}</span></summary>${card(e)}</details>`).join("")}` : ""}
       </div></div>`;
@@ -1052,7 +1053,11 @@
   function answerNote(l, s, x, a, k) {
     if (!a) return "";
     const fix = a.fix ? `<div class="lfix"><b>Mai:</b> ${esc(a.fix)}</div>` : "";
-    if (a.r === "open") return `<div class="lout">${fix || `<b>Saved.</b> Mai corrects it before the next morning brief.`}</div>`;
+    if (a.r === "open") {
+      const m = x.model, same = m && judgeLesson(l.lang, { ok: [m.t, m.r] }, a.a) === "right";
+      return `<div class="lout">${same ? `<b class="yes">Correct!</b>` : ""}${m ? `<div class="lmodel"><div class="muted">${same ? "The answer" : "Compare yours with a good answer"}</div><div class="lex">${sayBtn(m.t)}${phrase(l, m)}</div></div>` : ""}
+        ${fix || (same ? "" : `<span class="muted">Your answer is saved. Mai corrects it by the next morning.</span>`)}</div>`;
+    }
     const answer = s.type === "choose" ? (x.options || [])[x.a] : (x.ok || [])[0];
     const why = `${x.say && x.say !== x.q ? `You heard: <b lang="${l.lang}">${esc(x.say)}</b>. ` : ""}${s.type === "gap" || a.r !== "right" ? `Answer: <b>${esc(answer)}</b>. ` : ""}${esc(x.why || "")}`;
     return `<div class="lout">${a.r === "right" ? `<b class="yes">Correct!</b> ${why}` : `<b class="no">${a.r === "almost" ? "Almost. One letter is wrong, missing or extra." : "Not right yet. Try again."}</b> ${a.shown ? why : `<button type="button" class="linkbtn" data-show="${k}">Show the answer</button>`}`}${fix}</div>`;
@@ -1065,7 +1070,7 @@
     else if (s.type === "gap") body = `${x.en ? `<div class="len">${esc(x.en)}</div>` : ""}<div class="lt" lang="${l.lang}">${blank(x.t || "")}</div>${x.r ? `<div class="lr">${blank(x.r)}</div>` : ""}
       ${s.bank ? picks(s.bank) : `<form class="qrow" data-form="${k}"><input class="qin" data-k="${k}" value="${esc(draft ?? (a ? a.a : ""))}" placeholder="${l.lang === "ja" ? "Romaji or kana" : "Type the missing word"}" aria-label="Missing word" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="btn primary">Check</button></form>`}`;
     else body = `<div class="lq">${sayBtn(x.q || "")}<span lang="${l.lang}">${esc(x.q || "")}</span></div>${x.r ? `<div class="lr">${esc(x.r)}</div>` : ""}${x.en ? `<div class="le">${esc(x.en)}</div>` : ""}
-      <form class="qrow" data-form="${k}"><textarea class="qin" data-k="${k}" rows="2" placeholder="Your answer in ${LANGS[l.lang].name}" aria-label="Your answer">${esc(draft ?? (a ? a.a : ""))}</textarea><button class="btn primary">Save</button></form>`;
+      <form class="qrow" data-form="${k}"><textarea class="qin" data-k="${k}" rows="2" placeholder="Your answer in ${LANGS[l.lang].name}" aria-label="Your answer">${esc(draft ?? (a ? a.a : ""))}</textarea><button class="btn primary">Check</button></form>`;
     return `<li class="litem ${a ? a.r : ""}">${body}${answerNote(l, s, x, a, k)}</li>`;
   }
   function lessonStep(l, d, s, si) {
@@ -1099,7 +1104,7 @@
           ${d.at ? `<button type="button" class="btn" data-lact="again">Do it again</button>` : ""}</div>
         <details class="ask" ${draft ? "open" : ""}><summary>${ask ? "Change your question" : "Ask Mai about this lesson"}</summary>
           <form class="qrow" data-form="ask"><textarea class="qin" data-k="ask" rows="2" placeholder="What is unclear, or what do you want more of?" aria-label="Your question about this lesson">${esc(draft ?? "")}</textarea><button class="btn primary">Send</button></form></details>
-        ${ask ? `<div class="asked"><b>You asked:</b> ${esc(ask.a)} ${ask.fix ? `<div class="lfix"><b>Mai:</b> ${esc(ask.fix)}</div>` : `<span class="muted">Mai answers before the next morning brief.</span>`}</div>` : ""}</footer>`;
+        ${ask ? `<div class="asked"><b>You asked:</b> ${esc(ask.a)} ${ask.fix ? `<div class="lfix"><b>Mai:</b> ${esc(ask.fix)}</div>` : `<span class="muted">Mai answers by the next morning.</span>`}</div>` : ""}</footer>`;
   }
   const lessonsIn = lang => state.lessons.filter(l => l.lang === lang);
   function renderLessons() {
