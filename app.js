@@ -29,6 +29,7 @@
     drafts: {}, maiPage: localStorage.getItem("diymhq.maiPage") || "", maiOpen: new Set(),
     openReports: new Set(JSON.parse(localStorage.getItem("diymhq.openReports") || "[]")),
     competitors: [], compGroup: "",
+    lessons: [], lessonLang: localStorage.getItem("diymhq.lessonLang") || "", lessonOpen: {}, lessonSaves: {}, roles: {}, revealed: new Set(),
     limits: { n: 0, saved: {}, edits: {}, saving: false, failed: false, savedAt: 0 },
     calMonth: null, tables: {}, loadedAt: null
   };
@@ -188,9 +189,10 @@
       const feedRaw = all.find(i => i.labels.some(l => (l.name || l) === "feed"));
       state.feedIssue = feedRaw ? feedRaw.number : null;
       const has = (i, name) => i.labels.some(l => (l.name || l) === name);
-      state.tasks = all.filter(i => !has(i, "feed") && !has(i, COMP_LABEL) && !has(i, LIMITS_LABEL)).map(parseTask);
+      state.tasks = all.filter(i => !has(i, "feed") && !has(i, COMP_LABEL) && !has(i, LIMITS_LABEL) && !has(i, LESSON_LABEL)).map(parseTask);
       state.competitors = sortCompetitors(all.filter(i => has(i, COMP_LABEL)).map(parseCompetitor));
       readLimits(all.find(i => has(i, LIMITS_LABEL)), askedIssues);
+      readLessons(all.filter(i => has(i, LESSON_LABEL)), askedIssues);
       const asked = Date.now();
       const cs = await gh(`${REPO}/issues/comments?sort=created&direction=desc&per_page=100`);
       readChecks(cs, asked);
@@ -642,7 +644,7 @@
     briefSections(c.text).forEach(s => s.parts.forEach(p => {
       if (!p.ex || !QUESTION.test(p.text)) return;
       const k = given[i++];
-      key[p.ex] = k && Array.isArray(k.ok) && k.ok.length ? { ok: k.ok.map(String), why: k.why ? String(k.why) : "" } : null;
+      key[p.ex] = k && Array.isArray(k.ok) && k.ok.length ? { ok: k.ok.map(String), why: k.why ? String(k.why) : "", lines: p.ex.split(" / ") } : null;
     }));
     return key;
   }
@@ -658,10 +660,17 @@
     }
     return row[b.length];
   }
+  // The whole sentence typed out counts too, not only the missing words. A line can carry a prompt before the sentence or a hint after it.
+  function inSentence(a, oks, lines) {
+    return lines.filter(l => l.includes("(…)")).some(l => {
+      const [pre, post] = l.split("(…)").map(normAnswer);
+      return oks.some(o => { for (let i = a.indexOf(o); o && i >= 0; i = a.indexOf(o, i + 1)) if (pre.endsWith(a.slice(0, i)) && post.startsWith(a.slice(i + o.length))) return true; return false; });
+    });
+  }
   function judge(text, key) {
     if (!key) return "open";
     const a = normAnswer(text), oks = key.ok.map(normAnswer);
-    if (oks.includes(a)) return "right";
+    if (oks.includes(a) || inSentence(a, oks, key.lines || [])) return "right";
     return oks.some(o => o.length >= 4 && editDistance(a, o) === 1) ? "almost" : "wrong";
   }
   function briefHtml(c, sections) {
@@ -716,9 +725,9 @@
     const r = ROLE.coach, personal = state.projects.filter(p => /^personal development$/i.test(p.title)).map(p => p.n);
     const open = state.tasks.filter(t => t.status !== "done" && !t.closedNotPlanned);
     const list = ts => ts.length ? `<div class="plist">${ts.map(t => `<a data-open="${t.n}" class="${t.status}">${esc(t.title)}${t.due ? ` <span class="tag ${isLate(t) ? "red" : ""}">${esc(fmtDate(t.due))}</span>` : ""}</a>`).join("")}</div>` : `<div class="muted">Nothing open</div>`;
-    const pages = maiPages(), shown = MAI_PAGES.filter(([k]) => pages[k].length), newest = maiItems()[0];
-    if (!shown.some(([k]) => k === state.maiPage)) state.maiPage = shown.length ? shown[0][0] : "";
-    const entries = pages[state.maiPage] || [];
+    const pages = maiPages(), shown = MAI_PAGES.filter(([k]) => pages[k].length || (k === "languages" && state.lessons.length)), newest = maiItems()[0];
+    if (shown.length && !shown.some(([k]) => k === state.maiPage)) state.maiPage = shown[0][0]; // nothing is loaded yet right after opening HQ
+    const entries = pages[state.maiPage] || [], onLessons = state.maiPage === "languages" && state.lessons.length > 0;
     const card = e => `<article class="rcard" data-id="${e.c.id}">
         <div class="rmeta"><b>${esc(maiEntryTitle(state.maiPage, e))}</b><span>${esc(briefDay(e.c))}</span></div>
         <div class="rbody context">${e.sections.length ? briefHtml(e.c, e.sections) : md(e.c.text)}</div><div class="ckbar"></div></article>`;
@@ -731,7 +740,8 @@
       </aside><div class="reports">
         <div class="chips" role="group" aria-label="Sections">${shown.map(([k, label]) => `<button class="chip all ${k === state.maiPage ? "on" : ""}" data-page="${k}" aria-pressed="${k === state.maiPage}">${label}<i class="mdot" hidden></i></button>`).join("")}</div>
         ${sizeHtml()}
-        ${entries.length ? card(entries[0]) : `<div class="empty">No briefs yet. The morning brief posts here.</div>`}
+        ${onLessons ? `<div id="lessons"></div>${entries.length ? "<h3>From the morning brief</h3>" : ""}` : ""}
+        ${entries.length ? card(entries[0]) : onLessons ? "" : `<div class="empty">No briefs yet. The morning brief posts here.</div>`}
         ${entries.length > 1 ? `<h3>Earlier</h3>${entries.slice(1).map(e => `<details class="mold" data-key="${state.maiPage}${e.c.id}" ${state.maiOpen.has(state.maiPage + e.c.id) ? "open" : ""}><summary><b>${esc(maiEntryTitle(state.maiPage, e))}</b><span>${esc(briefDay(e.c))}</span></summary>${card(e)}</details>`).join("")}` : ""}
       </div></div>`;
     root.querySelectorAll("[data-open]").forEach(a => a.addEventListener("click", () => openTask(Number(a.dataset.open))));
@@ -739,6 +749,7 @@
     // Remembered per entry, so the automatic refresh keeps opened days open.
     root.querySelectorAll(".mold").forEach(d => (d.ontoggle = () => state.maiOpen[d.open ? "add" : "delete"](d.dataset.key)));
     wireSize(root);
+    if (onLessons) renderLessons();
     wireLimits(root);
     wireChecks(entries.map(e => e.c));
     // Opening a page marks today's sections there as read, so Mai knows what Luka has seen.
@@ -750,8 +761,9 @@
     const newest = maiItems()[0], pages = maiPages();
     document.querySelectorAll("#view-sakurajima [data-page]").forEach(b => {
       const e = pages[b.dataset.page].find(x => x.c === newest), d = newest && ticks(newest.id);
-      b.querySelector(".mdot").hidden = !(e && e.sections.some(s => !d.sections[s.name]));
-      b.title = b.querySelector(".mdot").hidden ? "" : "Not read yet";
+      const fresh = b.dataset.page === "languages" && state.lessons.some(l => !l.broken && !lessonDone(l).at && !Object.keys(lessonDone(l).answers).length);
+      b.querySelector(".mdot").hidden = !fresh && !(e && e.sections.some(s => !d.sections[s.name]));
+      b.title = b.querySelector(".mdot").hidden ? "" : fresh ? "New lesson" : "Not read yet";
     });
   }
 
@@ -889,7 +901,8 @@
     boxes.forEach(b => { b.checked = !!d.exercises[b.dataset.ex]; done += b.checked; });
     const key = briefKey(c), forms = [...card.querySelectorAll(".qa")], keyed = forms.filter(f => key[f.dataset.ex]);
     forms.forEach(f => {
-      const ex = f.dataset.ex, a = d.answers[ex], good = key[ex];
+      const ex = f.dataset.ex, saved = d.answers[ex], good = key[ex];
+      const a = saved && good ? { ...saved, r: judge(saved.a, good) } : saved; // judged again, so an answer once marked wrong by mistake turns right
       f.className = "qa " + (a ? a.r : "");
       right += !!(a && a.r === "right");
       const input = f.querySelector(".qin");
@@ -935,7 +948,213 @@
       paintChecks(c);
     });
   }
-  window.addEventListener("beforeunload", e => { if (Object.keys(state.limits.edits).length || Object.values(state.checks).some(k => k.ops.length)) e.preventDefault(); });
+  window.addEventListener("beforeunload", e => { if (Object.keys(state.limits.edits).length || [...Object.values(state.checks), ...Object.values(state.lessonSaves)].some(k => k.ops.length)) e.preventDefault(); });
+
+  // ---------- language lessons ----------
+  // Each lesson is one issue with the label "lesson" (closed as "not planned", so it never shows as a task).
+  // Its body holds two ```json blocks: the lesson, written by Mai, and what Luka did, written by this page. Format: CLAUDE.md.
+  const LESSON_LABEL = "lesson";
+  const LANGS = {
+    ja: { name: "Japanese", flag: "jp", reading: "Romaji", voice: "ja" },
+    nl: { name: "Dutch", flag: "nl", reading: "Pronunciation", voice: "nl" }
+  };
+  function parseLesson(i) {
+    const blocks = [...(i.body || "").matchAll(/```json\s*\n([\s\S]*?)\n```/g)].map(m => { try { return JSON.parse(m[1]); } catch (e) { return null; } });
+    const d = blocks[0] || {}, p = blocks[1] || {};
+    return { ...d, issue: i.number, broken: !blocks[0] || !LANGS[d.lang] || !Array.isArray(d.steps) || blocks[1] === null,
+      steps: Array.isArray(d.steps) ? d.steps : [], done: { answers: p.answers || {}, at: p.at || "", rounds: p.rounds || 1 } };
+  }
+  // A list asked for before the last save is out of date, so that lesson keeps what is on the page.
+  function readLessons(raw, asked) {
+    const now = Object.fromEntries(state.lessons.map(l => [l.issue, l]));
+    state.lessons = raw.map(parseLesson).map(l => { const s = state.lessonSaves[l.issue]; return s && now[l.issue] && (s.saving || s.savedAt > asked) ? now[l.issue] : l; })
+      .sort((a, b) => (a.n || 0) - (b.n || 0) || a.issue - b.issue);
+  }
+  const lessonSave = n => state.lessonSaves[n] || (state.lessonSaves[n] = { ops: [], saving: false, failed: false, savedAt: 0 });
+  const lessonOps = (done, ops) => ops.reduce((d, f) => f(d), { ...done, answers: { ...done.answers } });
+  const lessonDone = l => lessonOps(l.done, lessonSave(l.issue).ops);
+  const lessonItems = l => l.steps.flatMap((s, si) => ["choose", "gap", "write"].includes(s.type) ? (s.items || []).map((x, ii) => ({ s, x, k: `${si}.${ii}` })) : []);
+  function lessonScore(l, d) {
+    const all = lessonItems(l), graded = all.filter(q => q.s.type !== "write");
+    return { all: all.length, tried: all.filter(q => d.answers[q.k]).length, graded: graded.length, right: graded.filter(q => (d.answers[q.k] || {}).r === "right").length };
+  }
+  function lessonBody(l, d) {
+    const { issue, broken, done, ...lesson } = l, sc = lessonScore(l, d);
+    const verdict = { right: "right", almost: "almost right", wrong: "wrong", open: "open answer, for Mai" };
+    const flat = s => String(s || "").replace(/\s+/g, " ").trim();
+    const line = (q, a) => `- [${q.k}] ${flat(q.x.q || q.x.t || q.x.en || q.x.say)}: "${flat(a.a)}" (${verdict[a.r]}, tries: ${a.tries}${a.shown ? ", looked at the answer" : ""})${a.fix ? " · corrected" : ""}`;
+    const rows = lessonItems(l).filter(q => d.answers[q.k]).map(q => line(q, d.answers[q.k]));
+    if (d.answers.ask) rows.push(`- [ask] Luka asks: "${flat(d.answers.ask.a)}"${d.answers.ask.fix ? " · answered" : ""}`);
+    return `One language lesson on HQ. The first block is the lesson. Everything under "What Luka did" is written by the page.\n\n\`\`\`json\n${JSON.stringify(lesson, null, 1)}\n\`\`\`\n\n## What Luka did\n${d.at ? `Finished ${d.at.slice(0, 10)}` : sc.tried ? "Started" : "Not started"}. Answered ${sc.tried} of ${sc.all}, right ${sc.right} of ${sc.graded}. Round ${d.rounds}.\n${rows.join("\n")}\n\n\`\`\`json\n${JSON.stringify(d)}\n\`\`\``;
+  }
+  async function saveLesson(l) {
+    const s = lessonSave(l.issue);
+    if (s.saving || !s.ops.length) return;
+    s.saving = true; s.failed = false; paintLessonSave(l.issue);
+    const sent = s.ops.length;
+    try {
+      // Start from what is on GitHub now, so Mai's corrections and answers from another device are kept.
+      const fresh = parseLesson(await gh(`${REPO}/issues/${l.issue}`));
+      if (fresh.broken) throw new Error("This lesson can't be read. Ask Shoko to fix it.");
+      const d = lessonOps(fresh.done, s.ops.slice(0, sent));
+      await gh(`${REPO}/issues/${l.issue}`, { method: "PATCH", body: { body: lessonBody(fresh, d) } });
+      fresh.done = d; s.savedAt = Date.now(); s.ops.splice(0, sent);
+      state.lessons = state.lessons.map(x => x.issue === l.issue ? fresh : x);
+    } catch (e) {
+      s.failed = true; toast(`Your lesson answers are not saved yet. ${e.message}`, true);
+    }
+    s.saving = false; paintLessonSave(l.issue);
+    if (s.ops.length && !s.failed) saveLesson(l);
+  }
+  function changeLesson(l, op) {
+    const s = lessonSave(l.issue);
+    s.ops.push(op); clearTimeout(s.t); s.t = setTimeout(() => saveLesson(l), 900);
+  }
+  function paintLessonSave(n) {
+    const el = document.querySelector(`#lessons .lesson[data-n="${n}"] .lsave`), s = lessonSave(n);
+    if (el) el.innerHTML = s.failed ? `<button class="linkbtn" data-lact="retry">Not saved. Try again</button>` : s.saving || s.ops.length ? "Saving…" : "";
+  }
+
+  // Reading aloud uses the voices of the browser.
+  const lessonVoice = lang => {
+    const v = window.speechSynthesis ? speechSynthesis.getVoices().filter(x => x.lang.toLowerCase().replace("_", "-").startsWith(lang)) : [];
+    return v.find(x => /natural|google/i.test(x.name)) || v[0];
+  };
+  if (window.speechSynthesis) speechSynthesis.getVoices(); // starts loading the list
+  function speak(texts, lang) {
+    if (!window.speechSynthesis) { toast("This browser can't read aloud. Open HQ in Chrome or Edge.", true); return; }
+    const voice = lessonVoice(lang);
+    if (!voice && speechSynthesis.getVoices().length) { toast(`This browser has no ${LANGS[lang].name} voice. Open HQ in Chrome or Edge on your computer.`, true); return; }
+    speechSynthesis.cancel();
+    texts.forEach(t => {
+      const u = new SpeechSynthesisUtterance(t);
+      u.lang = lang === "ja" ? "ja-JP" : "nl-NL"; if (voice) u.voice = voice;
+      u.rate = lessonPref("slow") ? 0.6 : 0.9;
+      speechSynthesis.speak(u);
+    });
+  }
+  const lessonPref = k => localStorage.getItem("diymhq.lesson." + k) === "1";
+
+  // Romaji is typed in many ways: tōkyō, toukyou, tokyo; o or wo; si or shi.
+  const looseRomaji = s => s.replace(/wo/g, "o").replace(/si/g, "shi").replace(/ti/g, "chi").replace(/tu/g, "tsu").replace(/hu/g, "fu").replace(/zi/g, "ji").replace(/ou|oo/g, "o").replace(/uu/g, "u");
+  function judgeLesson(lang, x, text) {
+    const key = { ok: (x.ok || []).map(String), lines: [x.t, x.r].filter(Boolean) }, r = judge(text, key);
+    if (r === "right" || lang !== "ja") return r;
+    const loose = s => looseRomaji(s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase()); // Japanese signs need their marks, so only for Latin letters
+    if (/[^\u0000-\u024f]/.test(text)) return r;
+    return judge(loose(text), { ok: key.ok.map(loose), lines: key.lines.map(loose) }) === "right" ? "right" : r;
+  }
+
+  const sayBtn = (t, label = "") => `<button type="button" class="say" data-say="${esc(t)}" aria-label="Listen${label ? "" : `: ${esc(t)}`}" title="Listen"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>${label}</button>`;
+  // Target text with its reading and English underneath.
+  const phrase = (l, x, cls = "") => `<div class="ph ${cls}"><div class="lt" lang="${l.lang}">${esc(x.t)}</div>${x.r ? `<div class="lr">${esc(x.r)}</div>` : ""}${x.en ? `<div class="le">${esc(x.en)}</div>` : ""}</div>`;
+  const blank = s => esc(s).replace("(…)", `<span class="gapline" aria-label="missing word"></span>`);
+  function answerNote(l, s, x, a, k) {
+    if (!a) return "";
+    const fix = a.fix ? `<div class="lfix"><b>Mai:</b> ${esc(a.fix)}</div>` : "";
+    if (a.r === "open") return `<div class="lout">${fix || `<b>Saved.</b> Mai corrects it before the next morning brief.`}</div>`;
+    const answer = s.type === "choose" ? (x.options || [])[x.a] : (x.ok || [])[0];
+    const why = `${x.say && x.say !== x.q ? `You heard: <b lang="${l.lang}">${esc(x.say)}</b>. ` : ""}${s.type === "gap" || a.r !== "right" ? `Answer: <b>${esc(answer)}</b>. ` : ""}${esc(x.why || "")}`;
+    return `<div class="lout">${a.r === "right" ? `<b class="yes">Correct!</b> ${why}` : `<b class="no">${a.r === "almost" ? "Almost. One letter is wrong, missing or extra." : "Not right yet. Try again."}</b> ${a.shown ? why : `<button type="button" class="linkbtn" data-show="${k}">Show the answer</button>`}`}${fix}</div>`;
+  }
+  function lessonItem(l, d, s, x, k) {
+    const a = d.answers[k], draft = state.drafts["L" + l.issue + "." + k];
+    const picks = opts => `<div class="lopts">${opts.map(o => `<button type="button" class="lopt ${a && a.a === o ? a.r : ""}" data-pick="${k}" data-val="${esc(o)}">${esc(o)}</button>`).join("")}</div>`;
+    let body;
+    if (s.type === "choose") body = `<div class="lq">${x.say ? sayBtn(x.say, "Listen") : ""}<span>${esc(x.q || "What do you hear?")}</span></div>${x.r ? `<div class="lr">${esc(x.r)}</div>` : ""}${picks(x.options || [])}`;
+    else if (s.type === "gap") body = `${x.en ? `<div class="len">${esc(x.en)}</div>` : ""}<div class="lt" lang="${l.lang}">${blank(x.t || "")}</div>${x.r ? `<div class="lr">${blank(x.r)}</div>` : ""}
+      ${s.bank ? picks(s.bank) : `<form class="qrow" data-form="${k}"><input class="qin" data-k="${k}" value="${esc(draft ?? (a ? a.a : ""))}" placeholder="${l.lang === "ja" ? "Romaji or kana" : "Type the missing word"}" aria-label="Missing word" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="btn primary">Check</button></form>`}`;
+    else body = `<div class="lq">${sayBtn(x.q || "")}<span lang="${l.lang}">${esc(x.q || "")}</span></div>${x.r ? `<div class="lr">${esc(x.r)}</div>` : ""}${x.en ? `<div class="le">${esc(x.en)}</div>` : ""}
+      <form class="qrow" data-form="${k}"><textarea class="qin" data-k="${k}" rows="2" placeholder="Your answer in ${LANGS[l.lang].name}" aria-label="Your answer">${esc(draft ?? (a ? a.a : ""))}</textarea><button class="btn primary">Save</button></form>`;
+    return `<li class="litem ${a ? a.r : ""}">${body}${answerNote(l, s, x, a, k)}</li>`;
+  }
+  function lessonStep(l, d, s, si) {
+    let body = "";
+    const id = `${l.issue}.${si}`;
+    if (s.type === "words") body = `<div class="lwords">${(s.items || []).map(x => `<div class="lword">${sayBtn(x.t)}${phrase(l, x, "big")}${x.ex ? `<div class="lex">${sayBtn(x.ex)}${phrase(l, { t: x.ex, r: x.exr, en: x.exen })}</div>` : ""}</div>`).join("")}</div>`;
+    else if (s.type === "talk" || s.type === "read") {
+      const lines = s.lines || [], who = s.type === "talk" ? [...new Set(lines.map(x => x.who).filter(Boolean))] : [], me = state.roles[id] || "";
+      body = `<div class="lbar">${me ? "" : `<button type="button" class="btn" data-all="${si}">Listen to all</button>`}${who.length ? `<span>Your part:</span><button type="button" class="chip all ${me ? "" : "on"}" data-role="" data-si="${si}">Just read</button>${who.map(w => `<button type="button" class="chip all ${me === w ? "on" : ""}" data-role="${esc(w)}" data-si="${si}">Be ${esc(w)}</button>`).join("")}` : ""}</div>
+        ${me ? `<p class="muted">Say your lines out loud in ${LANGS[l.lang].name}, then check them.</p>` : ""}
+        <div class="ltalk">${lines.map((x, li) => {
+          const mine = me && x.who === me, key = `${id}.${li}`, hide = mine && !state.revealed.has(key);
+          return `<div class="lline ${mine ? "mine" : ""}">${hide ? `<span class="say off" aria-hidden="true"></span>` : sayBtn(x.t)}${x.who ? `<b class="lwho">${esc(x.who)}</b>` : ""}${hide ? `<div class="ph"><div>${esc(x.en || "")}</div><button type="button" class="linkbtn" data-reveal="${key}">Check my line</button></div>` : phrase(l, x)}</div>`;
+        }).join("")}</div>`;
+    } else if (s.type === "note") body = `<div class="lnote">${md(s.text || "")}</div>`;
+    else body = `<ol class="litems">${(s.items || []).map((x, ii) => lessonItem(l, d, s, x, `${si}.${ii}`)).join("")}</ol>`;
+    return `<section class="lstep"><h4><i>${si + 1}</i>${esc(s.title || "")}</h4>${s.note ? `<p class="muted">${esc(s.note)}</p>` : ""}${body}</section>`;
+  }
+  function lessonHtml(l) {
+    if (l.broken) return `<div class="empty">This lesson can't be read. Ask Shoko to fix it (issue #${l.issue}).</div>`;
+    const d = lessonDone(l), sc = lessonScore(l, d), ask = d.answers.ask, draft = state.drafts["L" + l.issue + ".ask"];
+    const next = lessonsIn(l.lang).find(x => x.issue !== l.issue && !x.broken && !lessonDone(x).at);
+    const pref = (k, label) => `<button type="button" class="chip all ${lessonPref(k) ? "on" : ""}" data-pref="${k}" aria-pressed="${lessonPref(k)}">${label}</button>`;
+    return `<header class="lhead"><div class="muted">Lesson ${esc(l.n)} · ${esc(l.level || "")}</div><h2 lang="${l.lang}">${esc(l.title)}</h2>${l.titleEn ? `<div class="muted">${esc(l.titleEn)}</div>` : ""}${l.goal ? `<p>${esc(l.goal)}</p>` : ""}
+        <div class="lprog"><div role="progressbar" aria-label="Lesson progress" aria-valuemin="0" aria-valuemax="${sc.all}" aria-valuenow="${sc.tried}"><i style="width:${sc.all ? Math.round(100 * sc.tried / sc.all) : 0}%"></i></div><span>${sc.tried} of ${sc.all} answered</span></div>
+        <div class="lbar">${pref("slow", "Slow voice")}${pref("hider", `Hide ${LANGS[l.lang].reading.toLowerCase()}`)}${pref("hideen", "Hide English")}<span class="lsave muted"></span></div></header>
+      ${l.steps.map((s, si) => lessonStep(l, d, s, si)).join("")}
+      <footer class="lfoot">${d.at ? `<div class="ldone"><b>Lesson finished.</b> Correct ${sc.right} of ${sc.graded}.</div>` : ""}
+        <div class="lbar">${d.at ? "" : `<button type="button" class="btn primary" data-lact="finish">Finish lesson</button>`}
+          ${d.at && next ? `<button type="button" class="btn primary" data-lesson="${next.issue}">Next: ${esc(next.title)}</button>` : ""}
+          ${d.at ? `<button type="button" class="btn" data-lact="again">Do it again</button>` : ""}</div>
+        <details class="ask" ${draft ? "open" : ""}><summary>${ask ? "Change your question" : "Ask Mai about this lesson"}</summary>
+          <form class="qrow" data-form="ask"><textarea class="qin" data-k="ask" rows="2" placeholder="What is unclear, or what do you want more of?" aria-label="Your question about this lesson">${esc(draft ?? "")}</textarea><button class="btn primary">Send</button></form></details>
+        ${ask ? `<div class="asked"><b>You asked:</b> ${esc(ask.a)} ${ask.fix ? `<div class="lfix"><b>Mai:</b> ${esc(ask.fix)}</div>` : `<span class="muted">Mai answers before the next morning brief.</span>`}</div>` : ""}</footer>`;
+  }
+  const lessonsIn = lang => state.lessons.filter(l => l.lang === lang);
+  function renderLessons() {
+    const box = $("#lessons"), langs = Object.keys(LANGS).filter(k => lessonsIn(k).length);
+    if (!langs.includes(state.lessonLang)) state.lessonLang = langs[0] || "";
+    const lang = state.lessonLang, list = lessonsIn(lang), isDone = l => !!lessonDone(l).at;
+    const cur = list.find(l => l.issue === state.lessonOpen[lang]) || list.find(l => !isDone(l)) || list[list.length - 1];
+    if (!cur) { box.innerHTML = `<div class="empty">The lessons can't be read. Ask Shoko to fix them.</div>`; return; }
+    state.lessonOpen[lang] = cur.issue; // stays open after "Finish", until another lesson is picked
+    box.innerHTML = `<div class="llangs">${langs.map(k => { const ls = lessonsIn(k), at = ls.find(l => !isDone(l)) || ls[ls.length - 1];
+        return `<button class="llang ${k === lang ? "on" : ""}" data-lang="${k}" aria-pressed="${k === lang}"><img src="flags/${LANGS[k].flag}.svg" alt=""><span><b>${LANGS[k].name}</b><small>${esc(at.level || "")}</small></span><small class="lcount">${ls.filter(isDone).length} of ${ls.length} done</small></button>`; }).join("")}</div>
+      <article class="rcard lesson rbody ${lessonPref("hider") ? "hide-r" : ""} ${lessonPref("hideen") ? "hide-en" : ""}" data-n="${cur.issue}">${lessonHtml(cur)}</article>
+      ${list.length > 1 ? `<h3>All ${LANGS[lang].name} lessons</h3><div class="llist">${list.map(l => `<button data-lesson="${l.issue}" class="${l === cur ? "on" : ""}"><span>${esc(l.n)}. ${esc(l.title || "Lesson")}</span><small>${isDone(l) ? "✓ Finished" : lessonScore(l, lessonDone(l)).tried ? "Started" : "New"}</small></button>`).join("")}</div>` : ""}`;
+    paintLessonSave(cur.issue);
+    const L = () => state.lessons.find(l => l.issue === cur.issue);
+    // Drawn again after every answer; the box being typed in keeps the cursor.
+    const redraw = () => {
+      const el = document.activeElement, k = el && el.dataset ? el.dataset.k || el.dataset.pick : "", val = el && el.dataset ? el.dataset.val : "";
+      renderLessons(); paintMaiDots();
+      const back = k && [...$("#lessons").querySelectorAll("[data-k],[data-pick]")].find(x => (x.dataset.k || x.dataset.pick) === k && x.dataset.val === val);
+      if (back) back.focus({ preventScroll: true });
+    };
+    const answer = (k, text) => {
+      const l = L(), q = lessonItems(l).find(x => x.k === k), before = lessonDone(l).answers[k];
+      const r = !q || q.s.type === "write" ? "open" : q.s.type === "choose" ? (text === q.x.options[q.x.a] ? "right" : "wrong") : judgeLesson(l.lang, q.x, text);
+      const a = { a: text, r, tries: (before ? before.tries : 0) + 1, ...(before && before.shown ? { shown: true } : {}) };
+      changeLesson(l, d => ({ ...d, answers: { ...d.answers, [k]: a } })); redraw();
+      if (r === "right" && q.s.type === "gap") speak([q.x.t.replace("(…)", q.x.say || (/[^\u0000-\u024f]/.test(q.x.t) ? q.x.ok.find(o => /[^\u0000-\u024f]/.test(o)) : "") || q.x.ok[0])], l.lang);
+    };
+    const open = n => { const l = state.lessons.find(x => x.issue === n); state.lessonOpen[l.lang] = n; redraw(); $("#lessons").scrollIntoView({ block: "start" }); };
+    box.onclick = e => {
+      const b = e.target.closest("button"); if (!b) return;
+      const v = b.dataset, l = L();
+      if (v.say) speak([v.say], l.lang);
+      else if (v.all) speak((l.steps[v.all].lines || []).map(x => x.t), l.lang);
+      else if (v.lang) { state.lessonLang = v.lang; localStorage.setItem("diymhq.lessonLang", v.lang); redraw(); }
+      else if (v.lesson) open(Number(v.lesson));
+      else if (v.pref) { localStorage.setItem("diymhq.lesson." + v.pref, lessonPref(v.pref) ? "0" : "1"); redraw(); }
+      else if (v.pick) answer(v.pick, v.val);
+      else if (v.show) { changeLesson(l, d => ({ ...d, answers: { ...d.answers, [v.show]: { ...d.answers[v.show], shown: true } } })); redraw(); }
+      else if (v.reveal) { state.revealed.add(v.reveal); redraw(); }
+      else if ("role" in v) { state.roles[`${l.issue}.${v.si}`] = v.role; [...state.revealed].filter(x => x.startsWith(`${l.issue}.${v.si}.`)).forEach(x => state.revealed.delete(x)); redraw(); }
+      else if (v.lact === "finish") { changeLesson(l, d => ({ ...d, at: new Date().toISOString() })); redraw(); }
+      else if (v.lact === "again") { changeLesson(l, d => ({ answers: d.answers.ask ? { ask: d.answers.ask } : {}, at: "", rounds: d.rounds + 1 })); redraw(); $("#lessons").scrollIntoView({ block: "start" }); }
+      else if (v.lact === "retry") saveLesson(l);
+    };
+    box.oninput = e => { if (e.target.dataset.k) state.drafts["L" + cur.issue + "." + e.target.dataset.k] = e.target.value; };
+    box.onsubmit = e => {
+      e.preventDefault();
+      const k = e.target.dataset.form, input = e.target.querySelector(".qin"), text = input.value.trim();
+      if (!text) { input.focus(); return; }
+      delete state.drafts["L" + cur.issue + "." + k];
+      answer(k, text);
+    };
+  }
 
   // ---------- activity ----------
   function renderActivity() {
