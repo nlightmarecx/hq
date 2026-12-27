@@ -1071,7 +1071,7 @@
     const fix = a.fix ? `<div class="lfix"><b>Mai:</b> ${esc(a.fix)}</div>` : "";
     if (a.r === "open") {
       const m = x.model, near = m ? judgeLesson(l.lang, { ok: [m.t, m.r] }, a.a) : "", same = near === "right";
-      return `<div class="lout">${same ? `<b class="yes">Correct!</b>` : near === "almost" ? `<b class="no">Almost. One letter is wrong, missing or extra.</b>` : ""}${m ? `<div class="lmodel"><div class="muted">${same ? "The answer" : "Compare yours with a good answer"}</div><div class="lex">${sayBtn(m.t)}${phrase(l, m)}</div></div>` : ""}
+      return `<div class="lout">${same ? `<b class="yes">Correct!</b>` : near === "almost" ? `<b class="no">Almost. One letter is wrong, missing or extra.</b>` : ""}${m ? `<div class="lmodel"><div class="muted">${same ? "The answer" : near === "almost" ? "Compare yours with this" : "One example. Yours can say something else and still be right."}</div><div class="lex">${sayBtn(m.t)}${phrase(l, m)}</div></div>` : ""}
         ${fix || (same ? "" : `<span class="muted">Your answer is saved. Mai corrects it by the next morning.</span>`)}</div>`;
     }
     const answer = s.type === "choose" ? (x.options || [])[x.a] : (x.ok || [])[0];
