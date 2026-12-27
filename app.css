@@ -409,4 +409,83 @@ table.data td.n, table.data th.n { text-align: right; font-variant-numeric: tabu
 .asked { margin-top: 8px; font-size: .9em; }
 .context table { border-collapse: collapse; margin: 0 0 10px; }
 .context th, .context td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; }
-@media (max-width: 900px) { .mai { grid-template-columns: minmax(0, 1fr); } }
+/* Language lessons */
+#lessons { display: flex; flex-direction: column; gap: 12px; }
+#lessons > h3 { margin: 12px 0 0; }
+.llangs { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+.llang { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border: 2px solid transparent; border-radius: 12px; background: var(--surface); box-shadow: var(--shadow); cursor: pointer; text-align: left; font-size: calc(15px * var(--fs, 1)); }
+.llang:hover { background: var(--bg); }
+.llang.on { border-color: var(--text); }
+.llang img { width: 32px; height: 24px; border-radius: 3px; box-shadow: 0 0 0 1px var(--line); }
+.llang span { flex: 1; min-width: 0; }
+.llang b, .llang span small { display: block; }
+.llang small { color: var(--text-2); font-size: calc(13px * var(--fs, 1)); }
+.lcount { white-space: nowrap; }
+.lesson { padding: 24px 28px; gap: 32px; line-height: 1.5; }
+.lesson p { margin: 0; }
+.lhead, .lfoot { display: flex; flex-direction: column; gap: 10px; }
+.lhead h2 { margin: 0; font-size: 1.6em; line-height: 1.25; text-wrap: balance; }
+.lhead .muted, .lstep .muted { color: var(--text-2); }
+.lhead .muted, .lesson .chip, .lesson .btn, .lbar, .lprog { font-size: .82em; }
+.lprog { display: flex; align-items: center; gap: 12px; color: var(--text-2); }
+.lprog > div { flex: 1; height: 8px; border-radius: 4px; background: var(--col); overflow: hidden; }
+.lprog i { display: block; height: 100%; background: #0b7a24; border-radius: 4px; transition: width .25s; }
+.lbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--text-2); }
+.lbar .chip { border: 1px solid var(--line); }
+.lbar .btn { color: var(--text); font-size: 1em; }
+.lbar .chip { font-size: 1em; }
+.lbar .btn.primary { color: #fff; }
+.lstep { display: flex; flex-direction: column; gap: 12px; }
+.lstep h4 { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 1.15em; }
+.lstep h4 i { display: grid; place-items: center; flex: none; width: 1.7em; height: 1.7em; border-radius: 50%; background: var(--text); color: #fff; font-style: normal; font-size: .8em; }
+.say { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; min-width: 40px; height: 40px; padding: 0 10px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); color: #1b64be; cursor: pointer; font-size: .85em; font-weight: 600; }
+.say:hover { background: #e8f1fc; }
+.say.off { visibility: hidden; }
+.lesson button:focus-visible, .llang:focus-visible, .llist button:focus-visible { outline: 2px solid #1b64be; outline-offset: 2px; }
+.lt { font-weight: 600; }
+.lt:lang(ja), .lq span:lang(ja) { font-family: "Yu Gothic UI", "Hiragino Sans", "Noto Sans JP", Meiryo, sans-serif; }
+.big .lt { font-size: 1.3em; line-height: 1.35; }
+.lr { color: #1b64be; font-size: .88em; }
+.le { color: var(--text-2); font-size: .88em; }
+.hide-r .lwords .lr, .hide-r .ltalk .lr, .hide-r .litem .lr { display: none; }
+.hide-en .lwords .le, .hide-en .ltalk .le { display: none; }
+.ph { min-width: 0; }
+.lword { display: grid; grid-template-columns: auto minmax(0, 2fr) minmax(0, 3fr); gap: 14px; align-items: center; padding: 14px 0; border-top: 1px solid var(--line); }
+.lword:first-child { border-top: 0; padding-top: 0; }
+.lex { display: flex; gap: 10px; align-items: center; }
+.lline { display: grid; grid-template-columns: auto 4.5em minmax(0, 1fr); gap: 12px; align-items: start; padding: 10px 12px; border-radius: 10px; }
+.lline:not(:has(.lwho)) { grid-template-columns: auto minmax(0, 1fr); }
+.lline.mine { background: #e8f1fc; }
+.lwho { padding-top: 1px; overflow-wrap: anywhere; }
+.lnote { padding: 14px 16px; border-radius: 10px; background: var(--warn-bg); }
+.lnote p + p { margin-top: 8px; }
+.litems { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
+.litem { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; background: var(--bg); border-radius: 10px; }
+.litem .qrow { margin-top: 4px; }
+.lq { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+.gapline { display: inline-block; width: 3.5em; border-bottom: 2px solid var(--text); margin: 0 .2em; }
+.lopts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.lopt { min-height: 42px; padding: 8px 18px; border: 1px solid #c3c9d1; border-radius: 21px; background: var(--surface); cursor: pointer; }
+.lopt:hover { border-color: var(--text); }
+.lopt.right { background: #e6f4e8; border-color: #0b7a24; color: #006b12; font-weight: 600; }
+.lopt.wrong { background: var(--warn-bg); border-color: var(--warn); color: var(--warn); }
+.lout { font-size: .92em; }
+.lout .yes { color: #0b7a24; }
+.lout .no { color: var(--warn); }
+.lout .linkbtn { font-size: inherit; }
+.lfix { margin-top: 6px; padding: 10px 12px; border-radius: 8px; background: var(--surface); }
+.ldone { padding: 12px 16px; border-radius: 10px; background: #e6f4e8; color: #006b12; }
+.lfoot .asked .lfix { background: var(--bg); }
+.llist { border-radius: 12px; background: var(--surface); box-shadow: var(--shadow); overflow: hidden; }
+.llist button { display: flex; justify-content: space-between; gap: 12px; width: 100%; padding: 12px 16px; border: 0; background: none; cursor: pointer; text-align: left; font-size: calc(15px * var(--fs, 1)); }
+.llist button + button { border-top: 1px solid var(--line); }
+.llist button:hover, .llist .on { background: var(--bg); }
+.llist .on { font-weight: 600; }
+.llist small { color: var(--text-2); white-space: nowrap; font-weight: 400; }
+@media (max-width: 900px) { .mai { grid-template-columns: minmax(0, 1fr); } .mai > .pcard { order: 1; } } /* on a phone the page itself comes first */
+@media (max-width: 640px) {
+  .lesson { padding: 18px 16px; gap: 28px; }
+  .lword { grid-template-columns: auto minmax(0, 1fr); }
+  .lex { grid-column: 1 / -1; padding-left: 10px; }
+  .lline { padding: 10px 6px; }
+}
