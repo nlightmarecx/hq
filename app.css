@@ -478,6 +478,8 @@ table.data td.n, table.data th.n { text-align: right; font-variant-numeric: tabu
 .lout .yes { color: #0b7a24; }
 .lout .no { color: var(--warn); }
 .lout .linkbtn { font-size: inherit; }
+.lmodel { margin: 4px 0; padding: 10px 12px; border-radius: 8px; background: var(--surface); }
+.lmodel .muted { margin-bottom: 6px; color: var(--text-2); font-size: .88em; }
 .lfix { margin-top: 6px; padding: 10px 12px; border-radius: 8px; background: var(--surface); }
 .ldone { padding: 12px 16px; border-radius: 10px; background: #e6f4e8; color: #006b12; }
 .lfoot .asked .lfix { background: var(--bg); }
