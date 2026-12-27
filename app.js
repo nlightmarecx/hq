@@ -700,7 +700,7 @@
 
   // ---------- Sakurajima tab ----------
   // Each brief is cut into its sections, and every section has its own page: today's on top, earlier days folded below.
-  const MAI_PAGES = [["news", "Industry news"], ["fashion", "Fashion"], ["stocks", "Stocks"], ["lessons", "Founder lessons"], ["languages", "Japanese and Dutch"], ["reading", "Reading"], ["fitness", "Fitness"], ["other", "Other"]];
+  const MAI_PAGES = [["news", "Industry news"], ["fashion", "Fashion"], ["stocks", "Stocks"], ["lessons", "Founder lessons"], ["languages", "Japanese and Dutch"], ["reading", "Essays"], ["fitness", "Fitness"], ["other", "Other"]];
   const maiPageOf = name =>
     /stock|invest|market/i.test(name) ? "stocks" : /japanese|dutch|language/i.test(name) ? "languages" : /lesson|founder/i.test(name) ? "lessons"
     : /learning|essay|reading/i.test(name) ? "reading" : /fitness|workout|training/i.test(name) ? "fitness" : /fashion/i.test(name) ? "fashion" : /news|tech|chess|making|design/i.test(name) ? "news" : "other";
@@ -722,6 +722,7 @@
   const briefDay = c => new Date(c.at).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
   function maiEntryTitle(page, e) {
     if (!e.sections.length) return e.c.title || "Report";
+    if (page === "reading") return "Essays"; // older briefs called it "Learning pick"
     const text = e.sections.map(s => [s.name, ...s.lines].join("\n")).join("\n");
     const lesson = page === "lessons" && text.match(/lesson\s+\d+\s*:[^\n]*/i);
     return lesson ? plain(lesson[0]).replace(/^./, x => x.toUpperCase()) : e.sections.map(s => s.name).join(", ");
