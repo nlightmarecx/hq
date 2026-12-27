@@ -30,6 +30,7 @@
     openReports: new Set(JSON.parse(localStorage.getItem("diymhq.openReports") || "[]")),
     competitors: [], compGroup: "",
     lessons: [], lessonLang: localStorage.getItem("diymhq.lessonLang") || "", lessonOpen: {}, lessonSaves: {}, roles: {}, revealed: new Set(),
+    limits: { n: 0, saved: {}, edits: {}, saving: false, failed: false, savedAt: 0 },
     calMonth: null, tables: {}, loadedAt: null
   };
 
@@ -176,7 +177,7 @@
   };
   async function load(quiet) {
     try {
-      const all = [], listAsked = Date.now();
+      const all = [], askedIssues = Date.now();
       for (let page = 1; page < 20; page++) {
         const batch = await gh(`${REPO}/issues?state=all&per_page=100&page=${page}&sort=updated&direction=desc`);
         all.push(...batch.filter(i => !i.pull_request));
@@ -188,9 +189,10 @@
       const feedRaw = all.find(i => i.labels.some(l => (l.name || l) === "feed"));
       state.feedIssue = feedRaw ? feedRaw.number : null;
       const has = (i, name) => i.labels.some(l => (l.name || l) === name);
-      state.tasks = all.filter(i => !has(i, "feed") && !has(i, COMP_LABEL) && !has(i, LESSON_LABEL)).map(parseTask);
+      state.tasks = all.filter(i => !has(i, "feed") && !has(i, COMP_LABEL) && !has(i, LIMITS_LABEL) && !has(i, LESSON_LABEL)).map(parseTask);
       state.competitors = sortCompetitors(all.filter(i => has(i, COMP_LABEL)).map(parseCompetitor));
-      readLessons(all.filter(i => has(i, LESSON_LABEL)), listAsked);
+      readLimits(all.find(i => has(i, LIMITS_LABEL)), askedIssues);
+      readLessons(all.filter(i => has(i, LESSON_LABEL)), askedIssues);
       const asked = Date.now();
       const cs = await gh(`${REPO}/issues/comments?sort=created&direction=desc&per_page=100`);
       readChecks(cs, asked);
@@ -734,6 +736,7 @@
         <div class="phead">${avatar("coach", "xl")}<div><div class="pname">${esc(r.name)}</div><div class="prole">${esc(r.area)}</div></div></div>
         <div><h3>Your personal to-dos</h3>${list(open.filter(t => t.role === "luka" && personal.includes(t.ms)))}</div>
         <div><h3>What Mai is working on</h3>${list(open.filter(t => t.role === "coach"))}</div>
+        ${limitsHtml()}
       </aside><div class="reports">
         <div class="chips" role="group" aria-label="Sections">${shown.map(([k, label]) => `<button class="chip all ${k === state.maiPage ? "on" : ""}" data-page="${k}" aria-pressed="${k === state.maiPage}">${label}<i class="mdot" hidden></i></button>`).join("")}</div>
         ${sizeHtml()}
@@ -747,6 +750,7 @@
     root.querySelectorAll(".mold").forEach(d => (d.ontoggle = () => state.maiOpen[d.open ? "add" : "delete"](d.dataset.key)));
     wireSize(root);
     if (onLessons) renderLessons();
+    wireLimits(root);
     wireChecks(entries.map(e => e.c));
     // Opening a page marks today's sections there as read, so Mai knows what Luka has seen.
     if (entries[0] && entries[0].c === newest) entries[0].sections.forEach(x => { if (!ticks(newest.id).sections[x.name]) tick(newest, "sections", x.name, { read: true }); });
@@ -761,6 +765,70 @@
       b.querySelector(".mdot").hidden = !fresh && !(e && e.sections.some(s => !d.sections[s.name]));
       b.title = b.querySelector(".mdot").hidden ? "" : fresh ? "New lesson" : "Not read yet";
     });
+  }
+
+  // ---------- morning brief limits ----------
+  // How much the brief may search and read. Saved in one issue with the label "brief-limits" (closed as "not planned",
+  // so it never shows as a task) as the body lines "Searches: 20" and "Pages: 40". The brief reads them before it starts.
+  const LIMITS_LABEL = "brief-limits";
+  const LIMITS = [
+    { key: "Searches", label: "Searches", step: 1, min: 5, max: 50 },
+    { key: "Pages", label: "Opened pages", step: 5, min: 5, max: 100 }
+  ];
+  const parseLimits = i => Object.fromEntries(LIMITS.map(l => [l.key, Number(((i.body || "").match(new RegExp(`^${l.key}:\\s*(\\d+)`, "mi")) || [])[1]) || 0]));
+  function readLimits(issue, asked) {
+    const L = state.limits;
+    if (!issue || L.saving || L.savedAt > asked) return; // a list asked for before the last save is out of date
+    L.n = issue.number; L.saved = parseLimits(issue);
+  }
+  const limitOf = key => state.limits.edits[key] ?? state.limits.saved[key];
+  const limitsHtml = () => !state.limits.n ? "" : `<div class="limits"><h3>Morning brief limits per day</h3>
+      ${LIMITS.map(l => `<div class="lrow" role="group" aria-label="${l.label}"><span>${l.label}</span>
+        <button class="btn icon" data-limit="${l.key}" data-by="${-l.step}" aria-label="Fewer: ${l.label}">&minus;</button>
+        <b data-limit-value="${l.key}" aria-live="polite"></b>
+        <button class="btn icon" data-limit="${l.key}" data-by="${l.step}" aria-label="More: ${l.label}">+</button></div>`).join("")}
+      <div class="lnote"></div></div>`;
+  function paintLimits() {
+    const box = document.querySelector("#view-sakurajima .limits"), L = state.limits;
+    if (!box) return;
+    LIMITS.forEach(l => {
+      const v = limitOf(l.key);
+      box.querySelector(`[data-limit-value="${l.key}"]`).textContent = v || "?";
+      box.querySelectorAll(`[data-limit="${l.key}"]`).forEach(b => (b.disabled = Number(b.dataset.by) < 0 ? v <= l.min : v >= l.max));
+    });
+    const note = box.querySelector(".lnote");
+    note.innerHTML = L.failed ? `<button class="linkbtn">Not saved. Try again</button>` : Object.keys(L.edits).length ? "Saving…"
+      : L.savedAt ? "Saved. Used from the next brief." : "The most Mai may use. Higher uses more weekly credits.";
+    if (L.failed) note.querySelector("button").onclick = saveLimits;
+  }
+  async function saveLimits() {
+    const L = state.limits, sent = { ...L.edits };
+    if (L.saving || !Object.keys(sent).length) return;
+    L.saving = true; L.failed = false; paintLimits();
+    try {
+      // Only the changed lines are replaced, so a change made on another device is kept.
+      let body = (await gh(`${REPO}/issues/${L.n}`)).body || "";
+      Object.entries(sent).forEach(([k, v]) => {
+        const re = new RegExp(`^${k}:.*$`, "mi");
+        body = re.test(body) ? body.replace(re, `${k}: ${v}`) : `${k}: ${v}\n${body}`;
+      });
+      L.saved = parseLimits(await gh(`${REPO}/issues/${L.n}`, { method: "PATCH", body: { body } }));
+      L.savedAt = Date.now();
+      Object.keys(sent).forEach(k => { if (L.edits[k] === sent[k]) delete L.edits[k]; });
+    } catch (e) {
+      L.failed = true; toast(`The brief limits are not saved yet. ${e.message}`, true);
+    }
+    L.saving = false; paintLimits();
+    if (Object.keys(L.edits).length && !L.failed) saveLimits();
+  }
+  function wireLimits(root) {
+    root.querySelectorAll("[data-limit]").forEach(b => (b.onclick = () => {
+      const l = LIMITS.find(x => x.key === b.dataset.limit), L = state.limits;
+      L.edits[l.key] = Math.min(l.max, Math.max(l.min, (limitOf(l.key) || 0) + Number(b.dataset.by)));
+      paintLimits();
+      clearTimeout(L.t); L.t = setTimeout(saveLimits, 700); // several quick clicks become one save
+    }));
+    paintLimits();
   }
 
   // state.checks[report id] = { data: saved ticks, ops: clicks not saved yet, saving, failed }
@@ -880,7 +948,7 @@
       paintChecks(c);
     });
   }
-  window.addEventListener("beforeunload", e => { if ([...Object.values(state.checks), ...Object.values(state.lessonSaves)].some(k => k.ops.length)) e.preventDefault(); });
+  window.addEventListener("beforeunload", e => { if (Object.keys(state.limits.edits).length || [...Object.values(state.checks), ...Object.values(state.lessonSaves)].some(k => k.ops.length)) e.preventDefault(); });
 
   // ---------- language lessons ----------
   // Each lesson is one issue with the label "lesson" (closed as "not planned", so it never shows as a task).

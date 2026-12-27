@@ -383,6 +383,11 @@ table.data td.n, table.data th.n { text-align: right; font-variant-numeric: tabu
 .mai .rbody h3 { font-size: 1.08em; color: var(--text); }
 .mai .reports > h3 { margin: 12px 0 0; }
 .mai .chip { white-space: nowrap; flex: none; font-weight: 600; padding: 7px 14px; }
+.lrow { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.lrow span { flex: 1; }
+.lrow b { min-width: 2.2em; text-align: center; }
+.lrow .btn { min-width: 40px; min-height: 36px; }
+.lnote { color: var(--text-2); font-size: calc(12px * var(--fs, 1)); min-height: 1.5em; }
 .mdot { width: 8px; height: 8px; border-radius: 50%; background: #0e7490; }
 .chip.on .mdot { background: #7fd6e6; }
 .mold { background: var(--surface); border-radius: 12px; box-shadow: var(--shadow); }
