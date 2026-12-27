@@ -1278,17 +1278,21 @@
     return at ? `<img class="cflag" src="flags/${FLAGS[at[1]]}.svg" alt="${at[1]}" title="${esc(x.t)}">` : "";
   };
 
+  // Each category has its own color, in the order of the list: [strong, light, text].
+  const GROUP_COLORS = [["#2f7de1", "#dfecfd", "#17498a"], ["#e8772e", "#fde8d9", "#8a3d0c"], ["#1f9d55", "#dcf3e4", "#125c32"], ["#8250df", "#ebe2fc", "#4d2a92"], ["#d9a514", "#fbf0c9", "#6b4f00"], ["#d6457f", "#fce1eb", "#8a1f4b"], ["#0e97a7", "#d8f1f4", "#07596a"], ["#8a6d5b", "#efe6e0", "#553f32"]];
+
   function renderCompetition() {
     const all = state.competitors, groups = [...new Set(all.map(c => c.group))];
     if (!groups.includes(state.compGroup)) state.compGroup = "";
     const root = $("#view-competition"), of = g => all.filter(c => c.group === g);
+    const color = g => { const [strong, light, text] = GROUP_COLORS[groups.indexOf(g) % GROUP_COLORS.length]; return `style="--g:${strong};--gl:${light};--gt:${text}"`; };
     const status = c => `<span class="cst ${CSTATUS[c.status] ? c.status : "unclear"}">${CSTATUS[c.status] || CSTATUS.unclear}</span>`;
     root.innerHTML = `
       <div class="cmhead"><h2>Competition</h2>
-        ${all.length ? `<div class="chips">${["", ...groups].map(g => `<button class="chip all ${g === state.compGroup ? "on" : ""}" data-cgroup="${esc(g)}">${esc(g || "All")} ${g ? of(g).length : all.length}</button>`).join("")}</div>` : ""}
+        ${all.length ? `<div class="chips">${["", ...groups].map(g => `<button class="chip all ${g === state.compGroup ? "on" : ""}" data-cgroup="${esc(g)}">${g ? `<i class="gdot" ${color(g)}></i>` : ""}${esc(g || "All")} ${g ? of(g).length : all.length}</button>`).join("")}</div>` : ""}
         <button class="btn" id="c-add">+ Add competitor</button></div>
       ${!all.length ? `<div class="empty">No competitors yet. Add the first one.</div>` : `<div class="panel clist">
-        ${groups.filter(g => !state.compGroup || g === state.compGroup).map(g => `<section><h3 class="cgroup">${esc(g)}</h3>${of(g).map(c => `<div class="crow">
+        ${groups.filter(g => !state.compGroup || g === state.compGroup).map(g => `<section class="csec" ${color(g)}><h3 class="cgroup">${esc(g)}</h3>${of(g).map(c => `<div class="crow">
           <button class="cname" data-comp="${c.n}">${esc(c.icon || "🏢")} ${esc(c.name)}${flag(c)}</button>${status(c)}
           <span class="cnow">${esc(c.broken ? "This company's data can't be read." : c.now || "Not checked yet")}</span>
           <span class="csoc">${socials(c)}</span>
