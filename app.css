@@ -353,7 +353,8 @@ table.data td.n, table.data th.n { text-align: right; font-variant-numeric: tabu
 .cmhead .btn { margin-left: auto; }
 .clist { padding: 0; overflow: hidden; }
 .csec { border-left: 5px solid var(--g); }
-.cgroup { margin: 0; padding: 8px 16px; background: var(--gl); color: var(--gt); font-size: calc(14px * var(--fs, 1)); font-weight: 700; }
+.clist .cgroup { display: flex; align-items: center; gap: 10px; margin: 0; padding: 10px 16px; background: var(--gl); color: var(--gt); font-size: calc(17px * var(--fs, 1)); font-weight: 700; }
+.cgroup .gicon { font-size: 1.3em; line-height: 1; }
 .gdot { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--g); }
 .crow { position: relative; display: grid; grid-template-columns: minmax(170px, 1fr) 84px 3fr 140px auto; gap: 14px; align-items: center; padding: 10px 16px; line-height: 1.4; }
 .crow + .crow { border-top: 1px solid var(--line); }
