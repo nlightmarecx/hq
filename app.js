@@ -606,7 +606,7 @@
   // ---------- brief checkpoints ----------
   // A brief is a report titled "Morning brief ...". Each "## " section gets an "Ask Mai" box and
   // each "- [ ] " line gets a tick box, or an answer box when it starts with Test or Exercise. Ticks and answers are saved in the feed as one comment per brief:
-  //   <!-- feed {"role":"luka","kind":"check","report":<comment id>,"sections":{"<name>":{"read":true}},"questions":{"<section name>":"<what Luka asks>"},"exercises":{"<text>":true},"answers":{"<text>":{"a":"<what Luka typed>","r":"right|almost|wrong|open","tries":1,"shown":true}}} -->
+  //   <!-- feed {"role":"luka","kind":"check","report":<comment id>,"sections":{"<name>":{"read":true,"level":2}},"questions":{"<section name>":"<what Luka asks>"},"exercises":{"<text>":true},"answers":{"<text>":{"a":"<what Luka typed>","r":"right|almost|wrong|open","tries":1,"shown":true}}} -->
   // followed by the same thing as a readable list.
   const isBrief = c => /^morning brief/i.test(c.title);
   const EX_LINE = /^\s*[-*]\s+\[[ xX]\]\s+(.*)/;
@@ -691,6 +691,7 @@
       flush();
       if (!s.name) return html;
       return `<section class="cksec">${sections.length > 1 ? `<h3>${esc(s.name)}</h3>` : ""}${html}
+        ${hasLevels(s.name) ? `<div class="levels" role="group" aria-label="How far did you get with ${esc(s.name)}?">${NEWS_LEVELS.map((l, i) => `<label><input type="checkbox" class="lvbox" data-sec="${esc(s.name)}" data-level="${i + 1}">${l}</label>`).join("")}</div>` : ""}
         <details class="ask" data-sec="${esc(s.name)}" ${state.drafts[c.id + "?" + s.name] ? "open" : ""}><summary>Ask Mai about this</summary>
           <form class="qrow"><textarea class="qin" rows="2" placeholder="What is unclear, or what do you want more of?" aria-label="Your question about ${esc(s.name)}">${esc(state.drafts[c.id + "?" + s.name] || "")}</textarea><button class="btn primary">Send</button></form></details>
         <div class="asked"></div></section>`;
@@ -699,10 +700,13 @@
 
   // ---------- Sakurajima tab ----------
   // Each brief is cut into its sections, and every section has its own page: today's on top, earlier days folded below.
-  const MAI_PAGES = [["news", "News"], ["stocks", "Stocks"], ["lessons", "Founder lessons"], ["languages", "Japanese and Dutch"], ["reading", "Reading"], ["fitness", "Fitness"], ["other", "Other"]];
+  const MAI_PAGES = [["news", "Industry news"], ["fashion", "Fashion"], ["stocks", "Stocks"], ["lessons", "Founder lessons"], ["languages", "Japanese and Dutch"], ["reading", "Reading"], ["fitness", "Fitness"], ["other", "Other"]];
   const maiPageOf = name =>
     /stock|invest|market/i.test(name) ? "stocks" : /japanese|dutch|language/i.test(name) ? "languages" : /lesson|founder/i.test(name) ? "lessons"
-    : /learning|essay|reading/i.test(name) ? "reading" : /fitness|workout|training/i.test(name) ? "fitness" : /news|tech|fashion|chess|making|design/i.test(name) ? "news" : "other";
+    : /learning|essay|reading/i.test(name) ? "reading" : /fitness|workout|training/i.test(name) ? "fitness" : /fashion/i.test(name) ? "fashion" : /news|tech|chess|making|design/i.test(name) ? "news" : "other";
+  // News sections have three boxes, saved as sections[name].level = 1, 2 or 3. A higher one includes the ones before it.
+  const NEWS_LEVELS = ["Skimmed", "Read", "Understood"];
+  const hasLevels = name => ["news", "fashion"].includes(maiPageOf(name));
   // One entry per brief on each page: { c, sections }.
   function maiPages() {
     const pages = Object.fromEntries(MAI_PAGES.map(([k]) => [k, []]));
@@ -852,7 +856,7 @@
     const secs = briefSections(c.text).filter(s => s.name), out = [];
     secs.forEach(s => {
       const t = d.sections[s.name];
-      out.push(`- ${s.name}: ${!t ? "not read yet" : t.clear === true ? "read, understood" : t.clear === false ? "read, NOT CLEAR" : "read"}`);
+      out.push(`- ${s.name}: ${!t ? "not read yet" : t.level ? NEWS_LEVELS[t.level - 1].toLowerCase() : hasLevels(s.name) ? "opened, nothing ticked" : t.clear === true ? "read, understood" : t.clear === false ? "read, NOT CLEAR" : "read"}`);
       if (d.questions[s.name]) out.push(`  - Luka asks: "${d.questions[s.name].replace(/\s+/g, " ")}"`);
       s.parts.filter(p => p.ex).forEach(p => {
         const a = d.answers[p.ex], verdict = a && { right: "right", almost: "almost right", wrong: "wrong", open: "open question, for Mai to check" }[a.r];
@@ -899,6 +903,7 @@
       out.innerHTML = q ? `<b>You asked:</b> ${esc(q)} <span class="muted">Mai answers in the next brief.</span> <button class="linkbtn">Remove</button>` : "";
       if (q) out.querySelector("button").onclick = () => tick(c, "questions", a.dataset.sec, null);
     });
+    card.querySelectorAll(".lvbox").forEach(b => (b.checked = ((d.sections[b.dataset.sec] || {}).level || 0) >= Number(b.dataset.level)));
     boxes.forEach(b => { b.checked = !!d.exercises[b.dataset.ex]; done += b.checked; });
     const key = briefKey(c), forms = [...card.querySelectorAll(".qa")], keyed = forms.filter(f => key[f.dataset.ex]);
     forms.forEach(f => {
@@ -945,6 +950,7 @@
           tick(c, "questions", sec, text);
         };
       });
+      card.querySelectorAll(".lvbox").forEach(b => (b.onchange = () => tick(c, "sections", b.dataset.sec, { read: true, level: Number(b.dataset.level) - (b.checked ? 0 : 1) })));
       card.querySelectorAll(".ckbox").forEach(b => (b.onchange = () => tick(c, "exercises", b.dataset.ex, b.checked)));
       paintChecks(c);
     });
