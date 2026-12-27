@@ -951,6 +951,22 @@
   }
   window.addEventListener("beforeunload", e => { if (Object.keys(state.limits.edits).length || [...Object.values(state.checks), ...Object.values(state.lessonSaves)].some(k => k.ops.length)) e.preventDefault(); });
 
+  // ---------- new version ----------
+  // A tab that stays open for days would keep the old page, so it reloads itself once a newer version is published.
+  // It waits while something is typed, not saved yet, open or being read aloud.
+  const versionIn = html => (html.match(/app\.js\?v=(\d+)/) || [])[1] || "";
+  async function checkVersion() {
+    if (document.hidden) return;
+    try {
+      const now = versionIn(document.documentElement.innerHTML), res = await fetch("index.html?t=" + Date.now(), { cache: "no-store" }), next = res.ok ? versionIn(await res.text()) : "";
+      const busy = Object.values(state.drafts).some(Boolean) || !$("#drawer").hidden || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || selectingText()
+        || Object.keys(state.limits.edits).length || [...Object.values(state.checks), ...Object.values(state.lessonSaves)].some(k => k.ops.length || k.saving) || (window.speechSynthesis && speechSynthesis.speaking);
+      if (!(next > now) || busy || sessionStorage.getItem("diymhq.reloaded") === next) return;
+      sessionStorage.setItem("diymhq.reloaded", next); // only one try per version
+      location.reload();
+    } catch (e) {} // offline: try again later
+  }
+
   // ---------- language lessons ----------
   // Each lesson is one issue with the label "lesson" (closed as "not planned", so it never shows as a task).
   // Its body holds two ```json blocks: the lesson, written by Mai, and what Luka did, written by this page. Format: CLAUDE.md.
@@ -1054,8 +1070,8 @@
     if (!a) return "";
     const fix = a.fix ? `<div class="lfix"><b>Mai:</b> ${esc(a.fix)}</div>` : "";
     if (a.r === "open") {
-      const m = x.model, same = m && judgeLesson(l.lang, { ok: [m.t, m.r] }, a.a) === "right";
-      return `<div class="lout">${same ? `<b class="yes">Correct!</b>` : ""}${m ? `<div class="lmodel"><div class="muted">${same ? "The answer" : "Compare yours with a good answer"}</div><div class="lex">${sayBtn(m.t)}${phrase(l, m)}</div></div>` : ""}
+      const m = x.model, near = m ? judgeLesson(l.lang, { ok: [m.t, m.r] }, a.a) : "", same = near === "right";
+      return `<div class="lout">${same ? `<b class="yes">Correct!</b>` : near === "almost" ? `<b class="no">Almost. One letter is wrong, missing or extra.</b>` : ""}${m ? `<div class="lmodel"><div class="muted">${same ? "The answer" : "Compare yours with a good answer"}</div><div class="lex">${sayBtn(m.t)}${phrase(l, m)}</div></div>` : ""}
         ${fix || (same ? "" : `<span class="muted">Your answer is saved. Mai corrects it by the next morning.</span>`)}</div>`;
     }
     const answer = s.type === "choose" ? (x.options || [])[x.a] : (x.ok || [])[0];
@@ -1577,6 +1593,8 @@
     });
     window.addEventListener("focus", () => { if (state.token && !$("#app").hidden) load(true); });
     setInterval(() => { if (state.token && !document.hidden && $("#drawer").hidden) load(true); }, 60000);
+    setInterval(checkVersion, 5 * 60000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) checkVersion(); });
     const h = location.hash.slice(1); if (["board", "people", "calendar", "insights", "activity", "reports", "competition", "sakurajima"].includes(h)) state.view = h;
   }
 
