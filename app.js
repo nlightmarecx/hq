@@ -28,7 +28,7 @@
     projects: [], collapsed: JSON.parse(localStorage.getItem("diymhq.collapsed") || "{}"), openDone: {}, project: "",
     drafts: {}, maiPage: localStorage.getItem("diymhq.maiPage") || "", maiOpen: new Set(),
     openReports: new Set(JSON.parse(localStorage.getItem("diymhq.openReports") || "[]")),
-    competitors: [], compGroup: "",
+    competitors: [], compGroup: "", compOpen: new Set(),
     lessons: [], lessonLang: localStorage.getItem("diymhq.lessonLang") || "", lessonOpen: {}, lessonSaves: {}, roles: {}, revealed: new Set(),
     limits: { n: 0, saved: {}, edits: {}, saving: false, failed: false, savedAt: 0 },
     calMonth: null, tables: {}, loadedAt: null
@@ -1285,30 +1285,41 @@
   };
 
   // Each category has its own color, in the order of the list: [strong, light, text].
-  const GROUP_COLORS = [["#2f7de1", "#dfecfd", "#17498a"], ["#e8772e", "#fde8d9", "#8a3d0c"], ["#1f9d55", "#dcf3e4", "#125c32"], ["#8250df", "#ebe2fc", "#4d2a92"], ["#d9a514", "#fbf0c9", "#6b4f00"], ["#d6457f", "#fce1eb", "#8a1f4b"], ["#0e97a7", "#d8f1f4", "#07596a"], ["#8a6d5b", "#efe6e0", "#553f32"]];
-  const GROUP_ICONS = { "Toy brands": "🧸", "Smart toys": "🤖", "NFC toys": "📡", "Make your own toy": "🎨", "STEM kits for schools": "🔬", "Smart chess": "♟️", "Kids create games and stories": "🎮", "Kids run a business": "💰" };
+  const GROUP_COLORS = [["#2f7de1", "#dfecfd", "#17498a"], ["#e8772e", "#fde8d9", "#8a3d0c"], ["#1f9d55", "#dcf3e4", "#125c32"], ["#8250df", "#ebe2fc", "#4d2a92"], ["#d9a514", "#fbf0c9", "#6b4f00"], ["#d6457f", "#fce1eb", "#8a1f4b"], ["#74a816", "#e9f5d2", "#3f5f06"], ["#0e97a7", "#d8f1f4", "#07596a"], ["#8a6d5b", "#efe6e0", "#553f32"]];
+  // Two symbols per category. No emoji exists for NFC, so its waves are drawn.
+  const NFC = `<svg class="nfc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M5 9.5a5 5 0 0 1 0 5M9.5 7a10 10 0 0 1 0 10M14 4.5a15 15 0 0 1 0 15M18.5 2a20 20 0 0 1 0 20"/></svg>`;
+  const GROUP_ICONS = { "Toy brands": "🧸🏬", "Smart toys": "🤖🔊", "NFC toys": NFC + "🪀", "Make your own toy": "🎨🧸", "STEM kits for schools": "🔬🏫", "Smart chess boards": "♟️🔌", "Chess learning apps": "♟️🎓", "Kids make games": "🎮✏️", "Kids run a business": "🧒💰" };
   const groupIcon = g => `<span class="gicon" aria-hidden="true">${GROUP_ICONS[g] || "🏷️"}</span>`; // a new category gets the tag until it has its own
 
+  // Categories stand side by side, each with its companies. Only names show; a click on one unfolds how it is doing.
   function renderCompetition() {
     const all = state.competitors, groups = [...new Set(all.map(c => c.group))];
     if (!groups.includes(state.compGroup)) state.compGroup = "";
     const root = $("#view-competition"), of = g => all.filter(c => c.group === g);
     const color = g => { const [strong, light, text] = GROUP_COLORS[groups.indexOf(g) % GROUP_COLORS.length]; return `style="--g:${strong};--gl:${light};--gt:${text}"`; };
     const status = c => `<span class="cst ${CSTATUS[c.status] ? c.status : "unclear"}">${CSTATUS[c.status] || CSTATUS.unclear}</span>`;
+    const shown = groups.filter(g => !state.compGroup || g === state.compGroup), visible = shown.flatMap(of);
     root.innerHTML = `
       <div class="cmhead"><h2>Competition</h2>
         ${all.length ? `<div class="chips">${["", ...groups].map(g => `<button class="chip all ${g === state.compGroup ? "on" : ""}" data-cgroup="${esc(g)}">${g ? `<i class="gdot" ${color(g)}></i>${groupIcon(g)}` : ""}${esc(g || "All")} ${g ? of(g).length : all.length}</button>`).join("")}</div>` : ""}
-        <button class="btn" id="c-add">+ Add competitor</button></div>
-      ${!all.length ? `<div class="empty">No competitors yet. Add the first one.</div>` : `<div class="panel clist">
-        ${groups.filter(g => !state.compGroup || g === state.compGroup).map(g => `<section class="csec" ${color(g)}><h3 class="cgroup">${groupIcon(g)}${esc(g)}</h3>${of(g).map(c => `<div class="crow">
-          <button class="cname" data-comp="${c.n}">${esc(c.icon || "🏢")} ${esc(c.name)}${flag(c)}</button>${status(c)}
-          <span class="cnow">${esc(c.broken ? "This company's data can't be read." : c.now || "Not checked yet")}</span>
-          <span class="csoc">${socials(c)}</span>
-          <span class="cchk">${c.checked ? `Checked ${esc(fullDate(c.checked))}` : "Never checked"}</span></div>`).join("")}</section>`).join("")}
+        <div class="cmbtns">${all.length ? `<button class="btn" id="c-all"></button>` : ""}<button class="btn" id="c-add">+ Add competitor</button></div></div>
+      ${!all.length ? `<div class="empty">No competitors yet. Add the first one.</div>` : `<div class="cgrid ${state.compGroup ? "one" : ""}">
+        ${shown.map(g => `<section class="panel csec" ${color(g)}><h3 class="cgroup">${groupIcon(g)}${esc(g)}</h3><div class="citems">${of(g).map(c => `<details class="ccard" data-card="${c.n}" ${state.compOpen.has(c.n) ? "open" : ""}>
+          <summary><span class="cname">${esc(c.icon || "🏢")} ${esc(c.name)}${flag(c)}</span></summary>
+          <div class="cdet"><div class="cline">${status(c)}<span class="cchk">${c.checked ? `Checked ${esc(fullDate(c.checked))}` : "Never checked"}</span></div>
+            <p>${esc(c.broken ? "This company's data can't be read." : c.now || "Not checked yet")}</p>
+            <div class="cline"><button class="linkbtn" data-comp="${c.n}">All facts</button><span class="csoc">${socials(c)}</span></div></div></details>`).join("")}</div></section>`).join("")}
       </div>`}`;
+    const paintAll = () => { const b = $("#c-all"); if (b) b.textContent = visible.every(c => state.compOpen.has(c.n)) ? "Hide details" : "Show details"; };
+    root.querySelectorAll("[data-card]").forEach(d => (d.ontoggle = () => { state.compOpen[d.open ? "add" : "delete"](Number(d.dataset.card)); paintAll(); }));
     root.querySelectorAll("[data-comp]").forEach(b => (b.onclick = () => openCompetitor(Number(b.dataset.comp))));
     root.querySelectorAll("[data-cgroup]").forEach(b => (b.onclick = () => { state.compGroup = b.dataset.cgroup; renderCompetition(); }));
+    if (all.length) $("#c-all").onclick = () => {
+      const open = !visible.every(c => state.compOpen.has(c.n));
+      root.querySelectorAll("[data-card]").forEach(d => (d.open = open));
+    };
     $("#c-add").onclick = () => openCompetitorForm();
+    paintAll();
   }
 
   function openCompetitor(n) {
