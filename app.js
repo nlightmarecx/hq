@@ -1,6 +1,6 @@
 /* DIYM HQ dashboard. Tasks are GitHub issues in a private repo.
    Status: closed = Done; label status:review = Review; label status:doing = In progress; otherwise To do.
-   Assignee: label role:<key>. Flags: label blocked, label priority:high.
+   Assignee: label role:<key>. Flags: label blocked, label priority:high, label must (red, pinned on top of the board).
    Body lines "Due: YYYY-MM-DD" and "Thread: <url>" hold the due date and the Claude thread link.
    Feed posts are comments that start with <!-- feed {"role":"smm","kind":"daily","stats":{...}} -->.
    Luka's ticks on a morning brief are one feed comment of kind "check" per brief (see "brief checkpoints"). */
@@ -117,7 +117,7 @@
     return {
       n: i.number, title: i.title, ms: i.milestone ? i.milestone.number : 0, url: i.html_url, apiUrl: i.url,
       role: roleLbl ? roleLbl.slice(5) : "", status,
-      blocked: labels.includes("blocked"), high: labels.includes("priority:high"), ongoing: labels.includes("ongoing"),
+      blocked: labels.includes("blocked"), high: labels.includes("priority:high"), must: labels.includes("must"), ongoing: labels.includes("ongoing"),
       round: Number((body.match(/^Round:\s*(\d+)/mi) || [])[1] || 1),
       due, thread, note, labels, comments: i.comments,
       created: started || i.created_at, updated: i.updated_at, closed: i.closed_at ? (finished || i.closed_at) : null,
@@ -136,13 +136,14 @@
     return lines.join("\n");
   }
   function buildLabels(t, keep = []) {
-    const managed = l => l.startsWith("role:") || l.startsWith("status:") || l === "blocked" || l === "priority:high" || l === "ongoing";
+    const managed = l => l.startsWith("role:") || l.startsWith("status:") || l === "blocked" || l === "priority:high" || l === "must" || l === "ongoing";
     const out = keep.filter(l => !managed(l));
     if (t.role) out.push(`role:${t.role}`);
     if (t.status === "doing") out.push("status:doing");
     if (t.status === "review") out.push("status:review");
     if (t.blocked) out.push("blocked");
     if (t.high) out.push("priority:high");
+    if (t.must) out.push("must");
     if (t.ongoing) out.push("ongoing");
     return out;
   }
@@ -267,13 +268,14 @@
 
   function cardHtml(t) {
     const tags = [];
+    if (t.must && t.status !== "done") tags.push(`<span class="tag must">Must do</span>`);
     if (t.blocked) tags.push(`<span class="tag red">Blocked</span>`);
     if (t.high) tags.push(`<span class="tag amber">High priority</span>`);
     if (t.due) tags.push(`<span class="tag ${isLate(t) ? "red" : ""}" title="Due date">${isLate(t) ? "Overdue · " : ""}${esc(fmtDate(t.due))}</span>`);
     if (t.ongoing) tags.push(`<span class="tag teal">${t.status === "done" ? `Round ${t.round} done` : `Round ${t.round}`}</span>`);
     if (t.status === "done" && t.closed && !t.ongoing) tags.push(`<span class="tag">Done ${esc(ago(t.closed))}</span>`);
     if (t.comments) tags.push(`<span title="Comments">💬 ${t.comments}</span>`);
-    return `<div class="card ${t.blocked && t.status !== "done" ? "blocked" : ""} ${t.status === "done" ? (t.ongoing ? "is-round" : "is-done") : ""}" draggable="true" data-n="${t.n}">
+    return `<div class="card ${t.blocked && t.status !== "done" ? "blocked" : ""} ${t.must && t.status !== "done" ? "must" : ""} ${t.status === "done" ? (t.ongoing ? "is-round" : "is-done") : ""}" draggable="true" data-n="${t.n}">
       <button class="tick ${t.status === "done" ? "done" : ""}" data-tick="${t.n}" title="${t.status === "done" ? "Reopen" : "Mark done"}">✓</button>
       <div class="card-body"><div class="card-title">${esc(t.title)}</div>
       <div class="meta"><span class="who">${avatar(t.role)}${esc(firstName(t.role))}</span>${tags.join("")}</div></div></div>`;
@@ -282,7 +284,7 @@
   function sortTasks(list, status) {
     if (status === "done") return list.sort((a, b) => (b.closed || "").localeCompare(a.closed || ""));
     return list.sort((a, b) =>
-      (b.blocked - a.blocked) || (b.high - a.high) ||
+      (b.must - a.must) || (b.blocked - a.blocked) || (b.high - a.high) ||
       ((a.due || "9999") .localeCompare(b.due || "9999")) || b.updated.localeCompare(a.updated));
   }
 
@@ -294,6 +296,9 @@
     const filtering = state.person || state.q || state.onlyBlocked;
     const cols = STATUSES.filter(s => s.key !== "done");
     let html = `<div class="lanebar"><button class="linkbtn" id="exp-all">Expand all</button> · <button class="linkbtn" id="col-all">Collapse all</button> · <button class="linkbtn" id="auto-all">Show only projects with open tasks</button></div>`;
+    // Must-do tasks are pinned above every project, also when their project is folded. They stay in their project too.
+    const must = sortTasks(tasks.filter(t => t.must && t.status !== "done"), "todo");
+    if (must.length) html = `<section class="mustbar"><h3>📌 Must do</h3><div class="cards">${must.map(cardHtml).join("")}</div></section>` + html;
     let lastGroup = null;
     lanes.forEach(p => {
       if (p.n && p.group !== lastGroup && !filtering) { html += `<h3 class="ghead">${esc(p.group)}</h3>`; lastGroup = p.group; }
@@ -1446,19 +1451,19 @@
       <label for="f-role">Assigned to</label><select id="f-role"><option value="">Unassigned</option>${CFG.roles.map(r => `<option value="${r.key}" ${t.role === r.key ? "selected" : ""}>${esc(nameRole(r))}</option>`).join("")}</select>
       <label for="f-status">Status</label><select id="f-status">${STATUSES.map(s => `<option value="${s.key}" ${t.status === s.key ? "selected" : ""}>${s.label}</option>`).join("")}</select>
       <label for="f-due">Due date</label><input type="date" id="f-due" value="${esc(t.due)}">
-      <label>Flags</label><div><label class="toggle"><input type="checkbox" id="f-blocked" ${t.blocked ? "checked" : ""}> Blocked</label>&nbsp;&nbsp;&nbsp;<label class="toggle"><input type="checkbox" id="f-high" ${t.high ? "checked" : ""}> High priority</label></div>
+      <label>Flags</label><div><label class="toggle"><input type="checkbox" id="f-blocked" ${t.blocked ? "checked" : ""}> Blocked</label>&nbsp;&nbsp;&nbsp;<label class="toggle"><input type="checkbox" id="f-high" ${t.high ? "checked" : ""}> High priority</label>&nbsp;&nbsp;&nbsp;<label class="toggle"><input type="checkbox" id="f-must" ${t.must ? "checked" : ""}> Must do (red, pinned on top)</label></div>
       <label>Ongoing</label><div><label class="toggle"><input type="checkbox" id="f-ongoing" ${t.ongoing ? "checked" : ""}> Done in rounds, never fully finished</label> &nbsp; Round <input type="number" id="f-round" min="1" value="${t.round || 1}" style="width:56px"></div>
       <label for="f-thread">Claude thread</label><input type="url" id="f-thread" value="${esc(t.thread)}" placeholder="https://claude.ai/...">
     </div>
     <div><div class="hlabel">Notes</div><textarea class="dnote" id="f-note" placeholder="What needs to happen, links, results">${esc(t.note)}</textarea></div>`;
   }
   function readFields(t) {
-    return { ...t, ms: Number($("#f-ms").value), title: $("#f-title").value.trim(), role: $("#f-role").value, status: $("#f-status").value, due: $("#f-due").value, blocked: $("#f-blocked").checked, high: $("#f-high").checked, ongoing: $("#f-ongoing").checked, round: Number($("#f-round").value) || 1, thread: $("#f-thread").value.trim(), note: $("#f-note").value.trim() };
+    return { ...t, ms: Number($("#f-ms").value), title: $("#f-title").value.trim(), role: $("#f-role").value, status: $("#f-status").value, due: $("#f-due").value, blocked: $("#f-blocked").checked, high: $("#f-high").checked, must: $("#f-must").checked, ongoing: $("#f-ongoing").checked, round: Number($("#f-round").value) || 1, thread: $("#f-thread").value.trim(), note: $("#f-note").value.trim() };
   }
 
   function openNew(status = "todo", ms = Number(state.project) || 0) {
     const lead = (state.projects.find(p => p.n === ms) || {}).lead;
-    const t = { ms, title: "", role: state.person || lead || "", status, due: "", blocked: false, high: false, thread: "", note: "", labels: [] };
+    const t = { ms, title: "", role: state.person || lead || "", status, due: "", blocked: false, high: false, must: false, thread: "", note: "", labels: [] };
     const d = $("#drawer");
     d.innerHTML = `<div class="dhead"><b>New task</b><span class="grow"></span><button class="btn ghost icon" id="d-close" style="margin-left:auto">✕</button></div>
       <div class="dbody"><textarea class="dtitle" id="f-title" rows="2" placeholder="Task title"></textarea>${drawerFields(t)}</div>

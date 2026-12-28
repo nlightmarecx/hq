@@ -87,6 +87,15 @@ main { padding: 0 20px 40px; }
 .card:hover { border-color: var(--line); }
 .card.dragging { opacity: .4; }
 .card.blocked { border-left: 3px solid var(--danger); }
+.card.must { background: var(--danger); border-color: var(--danger); color: #fff; }
+.card.must:hover { background: #b8231a; }
+.card.must .card-title { font-weight: 700; }
+.card.must .meta, .card.must .meta .tag { color: #fff; }
+.card.must .meta .tag { background: rgba(255,255,255,.2); }
+.card.must .meta .tag.must { background: #fff; color: var(--danger); font-weight: 700; }
+.card.must .tick { border-color: #fff; }
+.mustbar { margin-bottom: 14px; }
+.mustbar h3 { margin: 0 0 8px; font-size: calc(15px * var(--fs, 1)); }
 .tick { flex: none; width: 20px; height: 20px; margin-top: 1px; border-radius: 50%; border: 2px solid #b8bec7; background: none; cursor: pointer; padding: 0; display: grid; place-items: center; color: transparent; font-size: calc(12px * var(--fs, 1)); line-height: 1; }
 .tick:hover { border-color: var(--s-done); color: var(--s-done); }
 .tick.done { background: var(--s-done); border-color: var(--s-done); color: #fff; }
