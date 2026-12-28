@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex, nofollow">
 <title>DIYM HQ</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23191919'/%3E%3Ctext x='16' y='22' font-size='16' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='700'%3EHQ%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="app.css?v=202612281730">
+<link rel="stylesheet" href="app.css?v=202612281930">
 </head>
 <body>
 <div id="setup" class="setup" hidden></div>
@@ -14,16 +14,17 @@
 <div id="app" hidden>
   <header class="top">
     <div class="brand"><span class="logo">HQ</span><span>DIYM HQ</span></div>
-    <nav class="tabs" role="tablist">
-      <button data-view="board" class="tab active">Board</button>
-      <button data-view="people" class="tab">People</button>
-      <button data-view="calendar" class="tab">Calendar</button>
-      <button data-view="insights" class="tab">Insights</button>
+    <nav class="tabs">
+      <div class="tabs-day">
+        <button data-view="calendar" class="tab active">Calendar</button>
+        <button data-view="sakurajima" class="tab">Sakurajima</button>
+      </div>
+      <button data-view="projects" class="tab">Projects</button>
+      <button data-view="team" class="tab">Team</button>
+      <button data-view="analytics" class="tab">Analytics</button>
       <button data-view="reports" class="tab">Reports</button>
-      <button data-view="sakurajima" class="tab">Sakurajima</button>
       <button data-view="events" class="tab">Events</button>
       <button data-view="competition" class="tab">Competition</button>
-      <button data-view="activity" class="tab">Activity</button>
     </nav>
     <div class="top-right">
       <span id="sync" class="sync" title="Last refreshed"></span>
@@ -47,24 +48,24 @@
   </div>
 
   <main>
-    <section id="view-board" class="view"></section>
-    <section id="view-people" class="view" hidden></section>
-    <section id="view-calendar" class="view" hidden></section>
-    <section id="view-insights" class="view" hidden></section>
-    <section id="view-reports" class="view" hidden></section>
+    <section id="view-calendar" class="view"></section>
     <section id="view-sakurajima" class="view" hidden></section>
+    <section id="view-projects" class="view" hidden></section>
+    <section id="view-team" class="view" hidden></section>
+    <section id="view-analytics" class="view" hidden></section>
+    <section id="view-reports" class="view" hidden></section>
     <section id="view-events" class="view" hidden></section>
     <section id="view-competition" class="view" hidden></section>
-    <section id="view-activity" class="view" hidden></section>
   </main>
 </div>
 
 <div id="drawer-bg" class="drawer-bg" hidden></div>
 <aside id="drawer" class="drawer" hidden aria-modal="true" role="dialog"></aside>
+<dialog id="profile" class="profile"></dialog>
 <div id="tip" class="tip" hidden></div>
 <div id="toast" class="toast" hidden></div>
 
-<script src="config.js?v=202612281730"></script>
-<script src="app.js?v=202612281730"></script>
+<script src="config.js?v=202612281930"></script>
+<script src="app.js?v=202612281930"></script>
 </body>
 </html>

@@ -24,11 +24,11 @@
   const state = {
     token: localStorage.getItem(TOKEN_KEY) || "",
     tasks: [], feedIssue: null, comments: [], checks: {}, issueByUrl: {},
-    view: "board", person: "", q: "", onlyBlocked: false,
+    view: "calendar", person: "", q: "", onlyBlocked: false,
     projects: [], collapsed: JSON.parse(localStorage.getItem("diymhq.collapsed") || "{}"), openDone: {}, project: "",
     drafts: {}, maiPage: localStorage.getItem("diymhq.maiPage") || "", maiOpen: new Set(),
     openReports: new Set(JSON.parse(localStorage.getItem("diymhq.openReports") || "[]")),
-    competitors: [], compGroup: "", compOpen: new Set(),
+    competitors: [], compSection: "", compOpen: new Set(),
     events: [], eventShow: "",
     lessons: [], lessonLang: localStorage.getItem("diymhq.lessonLang") || "", lessonOpen: {}, lessonSaves: {}, roles: {}, revealed: new Set(),
     limits: { n: 0, saved: {}, edits: {}, saving: false, failed: false, savedAt: 0 },
@@ -254,12 +254,12 @@
     pf.innerHTML = `<option value="">All projects</option>` + [...new Set(openP.map(p => p.group))].map(g => `<optgroup label="${esc(g)}">${openP.filter(p => p.group === g).map(p => `<option value="${p.n}" ${String(p.n) === state.project ? "selected" : ""}>${esc(p.icon)} ${esc(p.title)}</option>`).join("")}</optgroup>`).join("");
     document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b.dataset.view === state.view));
     document.querySelectorAll(".view").forEach(v => (v.hidden = v.id !== "view-" + state.view));
-    $("#filters").hidden = ["people", "events", "competition", "sakurajima"].includes(state.view);
+    $("#filters").hidden = ["team", "events", "competition", "sakurajima"].includes(state.view);
     [["reports", "Reports", reportItems()], ["sakurajima", "Sakurajima", maiItems()]].forEach(([view, label, items]) => {
       const unread = state.view === view ? 0 : items.filter(c => c.at > seenAt(view)).length;
       document.querySelector(`.tab[data-view="${view}"]`).innerHTML = label + (unread ? ` <span class="badge">${unread}</span>` : "");
     });
-    ({ board: renderBoard, people: renderPeople, calendar: renderCalendar, insights: renderInsights, activity: renderActivity, reports: renderReports, events: renderEvents, competition: renderCompetition, sakurajima: renderSakurajima })[state.view]();
+    ({ calendar: renderCalendar, projects: renderProjects, team: renderTeam, analytics: renderAnalytics, reports: renderReports, events: renderEvents, competition: renderCompetition, sakurajima: renderSakurajima })[state.view]();
   }
 
   function renderPeopleFilter() {
@@ -290,7 +290,7 @@
       ((a.due || "9999") .localeCompare(b.due || "9999")) || b.updated.localeCompare(a.updated));
   }
 
-  function renderBoard() {
+  function renderProjects() {
     const tasks = visible(state.tasks).filter(t => !t.closedNotPlanned);
     const lanes = state.projects.filter(p => p.open || tasks.some(t => t.ms === p.n && t.status !== "done"))
       .filter(p => !state.project || p.n === Number(state.project)).map(p => ({ ...p }));
@@ -339,12 +339,12 @@
       </section>`;
     });
     if (!lanes.length) html += `<div class="empty">No projects yet. Use “+ New project”.</div>`;
-    $("#view-board").innerHTML = `<div class="lanes">${html}</div>`;
-    wireBoard();
+    $("#view-projects").innerHTML = `<div class="lanes">${html}</div>`;
+    wireProjects();
   }
 
-  function wireBoard() {
-    const root = $("#view-board");
+  function wireProjects() {
+    const root = $("#view-projects");
     root.querySelectorAll(".card").forEach(c => {
       c.addEventListener("click", e => { if (!e.target.closest(".tick")) openTask(Number(c.dataset.n)); });
       c.addEventListener("dragstart", e => { e.dataTransfer.setData("text/plain", c.dataset.n); c.classList.add("dragging"); });
@@ -368,9 +368,9 @@
     root.querySelectorAll("[data-toggle]").forEach(h => h.addEventListener("click", e => {
       if (e.target.closest("[data-add],[data-proj],[data-mv]")) return;
       const k = h.dataset.toggle; const lane = h.closest(".lane"); state.collapsed[k] = lane.classList.contains("collapsed") ? 0 : 1;
-      localStorage.setItem("diymhq.collapsed", JSON.stringify(state.collapsed)); renderBoard();
+      localStorage.setItem("diymhq.collapsed", JSON.stringify(state.collapsed)); renderProjects();
     }));
-    root.querySelectorAll("[data-opendone]").forEach(b => b.addEventListener("click", () => { const k = b.dataset.opendone; state.openDone[k] = !state.openDone[k]; renderBoard(); }));
+    root.querySelectorAll("[data-opendone]").forEach(b => b.addEventListener("click", () => { const k = b.dataset.opendone; state.openDone[k] = !state.openDone[k]; renderProjects(); }));
     $("#exp-all").onclick = () => { state.projects.forEach(p => (state.collapsed[p.n] = 0)); state.collapsed[0] = 0; saveCol(); };
     $("#col-all").onclick = () => { state.projects.forEach(p => (state.collapsed[p.n] = 1)); state.collapsed[0] = 1; saveCol(); };
     $("#auto-all").onclick = () => { state.collapsed = {}; saveCol(); };
@@ -378,12 +378,12 @@
     root.querySelectorAll("[data-proj]").forEach(b => b.addEventListener("click", () => openProject(Number(b.dataset.proj))));
   }
 
-  function saveCol() { localStorage.setItem("diymhq.collapsed", JSON.stringify(state.collapsed)); renderBoard(); }
+  function saveCol() { localStorage.setItem("diymhq.collapsed", JSON.stringify(state.collapsed)); renderProjects(); }
   const byN = n => state.tasks.find(t => t.n === n);
 
-  function renderPeople() {
+  function renderTeam() {
     const weekAgo = new Date(Date.now() - 7 * DAY).toISOString();
-    $("#view-people").innerHTML = `<div class="people">${CFG.roles.map(r => {
+    $("#view-team").innerHTML = `<div class="people">${CFG.roles.map(r => {
       const mine = state.tasks.filter(t => t.role === r.key && !t.closedNotPlanned);
       const open = mine.filter(t => t.status !== "done");
       const doing = mine.filter(t => t.status === "doing" || t.status === "review");
@@ -392,7 +392,8 @@
       const last = state.comments.find(c => c.role === r.key);
       const lastAt = [last && last.at, ...mine.map(t => t.updated)].filter(Boolean).sort().pop();
       return `<div class="pcard">
-        <div class="phead">${avatar(r.key, "lg")}<div><div class="pname">${r.role ? `<span class="tag" style="margin-right:6px">${esc(r.role)}</span>` : ""}${esc(r.name)}</div><div class="prole">${r.role ? `${esc(r.role)} · ` : ""}${esc(r.area)}</div></div></div>
+        <div class="phead"><button class="pface" data-face="${r.key}" aria-label="Open the profile of ${esc(r.name)}">${avatar(r.key, "xl")}</button><div><div class="pname">${r.role ? `<span class="tag" style="margin-right:6px">${esc(r.role)}</span>` : ""}${esc(r.name)}</div><div class="prole">${esc(r.area)}</div></div></div>
+        ${r.traits ? `<div class="traits">${r.traits.map(([name]) => `<span class="trait" style="--c:${r.color}">${esc(name)}</span>`).join("")}</div>` : ""}
         <div class="pnums">
           <div class="pnum"><b>${open.filter(t => t.status === "todo").length}</b><span>To do</span></div>
           <div class="pnum"><b>${doing.length}</b><span>Active</span></div>
@@ -401,11 +402,27 @@
         </div>
         ${doing.length ? `<div class="plist">${doing.slice(0, 4).map(t => `<a data-open="${t.n}" class="${t.status}">${esc(t.title)}${t.status === "review" ? " (review)" : ""}</a>`).join("")}</div>` : `<div class="empty" style="padding:4px;text-align:left">Nothing in progress</div>`}
         ${daily ? `<div><div class="hlabel">Latest check-in · ${esc(ago(daily.at))}</div><div class="stats">${Object.entries(daily.stats).map(([k, v]) => `<span class="tag">${esc(k)}: <b>${esc(v)}</b></span>`).join("")}</div></div>` : ""}
-        <div class="pfoot"><span>${lastAt ? "Last activity " + esc(ago(lastAt)) : "No activity yet"}</span><a data-filter="${r.key}" href="#">See on board</a></div>
+        <div class="pfoot"><span>${lastAt ? "Last update " + esc(ago(lastAt)) : "Nothing yet"}</span><a data-filter="${r.key}" href="#">See tasks</a></div>
       </div>`;
     }).join("")}</div>`;
-    $("#view-people").querySelectorAll("[data-open]").forEach(a => a.addEventListener("click", () => openTask(Number(a.dataset.open))));
-    $("#view-people").querySelectorAll("[data-filter]").forEach(a => a.addEventListener("click", e => { e.preventDefault(); state.person = a.dataset.filter; state.view = "board"; render(); }));
+    $("#view-team").querySelectorAll("[data-face]").forEach(b => b.addEventListener("click", () => openProfile(b.dataset.face)));
+    $("#view-team").querySelectorAll("[data-open]").forEach(a => a.addEventListener("click", () => openTask(Number(a.dataset.open))));
+    $("#view-team").querySelectorAll("[data-filter]").forEach(a => a.addEventListener("click", e => { e.preventDefault(); state.person = a.dataset.filter; state.view = "projects"; location.hash = "projects"; render(); }));
+  }
+
+  // The big picture with the person's character. Texts live in config.js.
+  function openProfile(key) {
+    const r = ROLE[key], d = $("#profile");
+    d.style.setProperty("--c", r.color);
+    d.innerHTML = `<button class="btn icon pclose" aria-label="Close">✕</button>
+      ${r.img ? `<img class="pbig" src="${esc(r.img)}" alt="${esc(r.name)}">` : ""}
+      <div class="ptext"><h2>${esc(r.name)}${r.role ? ` <span class="tag">${esc(r.role)}</span>` : ""}</h2>
+        <p class="prole">${esc(r.area)}</p>
+        ${r.about ? `<p>${esc(r.about)}</p>` : ""}
+        ${r.traits ? `<dl>${r.traits.map(([name, how]) => `<div><dt>${esc(name)}</dt><dd>${esc(how)}</dd></div>`).join("")}</dl>` : ""}</div>`;
+    d.querySelector(".pclose").onclick = () => d.close();
+    d.onclick = e => { if (e.target === d) d.close(); }; // a click next to the card
+    d.showModal();
   }
 
   function renderCalendar() {
@@ -431,8 +448,8 @@
     $("#view-calendar").querySelectorAll("[data-open]").forEach(a => a.addEventListener("click", () => openTask(Number(a.dataset.open))));
   }
 
-  // ---------- insights ----------
-  function renderInsights() {
+  // ---------- analytics ----------
+  function renderAnalytics() {
     const tasks = visible(state.tasks).filter(t => !t.closedNotPlanned);
     const open = tasks.filter(t => t.status !== "done");
     const weekAgo = new Date(Date.now() - 7 * DAY).toISOString();
@@ -460,7 +477,7 @@
       return { name: firstName(r.key), n: d.length, avg: d.length ? d.reduce((a, b) => a + b, 0) / d.length : null };
     }).filter(x => x.n);
 
-    $("#view-insights").innerHTML = `
+    $("#view-analytics").innerHTML = `
       <div class="kpis">${kpis.map(([k, v, bad]) => `<div class="kpi"><div class="k">${k}</div><div class="v ${bad && v ? "bad" : ""}">${v}</div></div>`).join("")}</div>
       <div class="charts">
         <div class="panel"><h3>Tasks finished per week</h3><div class="sub"><span>Last 8 weeks</span><button class="linkbtn" data-table="wk">${state.tables.wk ? "Show chart" : "Show table"}</button></div>
@@ -473,8 +490,8 @@
         <div class="panel"><h3>Average days to finish a task</h3><div class="sub"><span>Tasks closed in the last 90 days</span></div>
           ${cyc.length ? table(["Person", "Tasks", "Avg days"], cyc.map(c => [c.name, c.n, c.avg.toFixed(1)])) : `<div class="empty">No finished tasks yet</div>`}</div>
       </div>`;
-    $("#view-insights").querySelectorAll("[data-table]").forEach(b => b.addEventListener("click", () => { state.tables[b.dataset.table] = !state.tables[b.dataset.table]; renderInsights(); }));
-    wireTips($("#view-insights"));
+    $("#view-analytics").querySelectorAll("[data-table]").forEach(b => b.addEventListener("click", () => { state.tables[b.dataset.table] = !state.tables[b.dataset.table]; renderAnalytics(); }));
+    wireTips($("#view-analytics"));
   }
 
   function table(head, rows) {
@@ -973,7 +990,7 @@
     if (document.hidden) return;
     try {
       const now = versionIn(document.documentElement.innerHTML), res = await fetch("index.html?t=" + Date.now(), { cache: "no-store" }), next = res.ok ? versionIn(await res.text()) : "";
-      const busy = Object.values(state.drafts).some(Boolean) || !$("#drawer").hidden || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || selectingText()
+      const busy = Object.values(state.drafts).some(Boolean) || !$("#drawer").hidden || $("#profile").open || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || selectingText()
         || Object.keys(state.limits.edits).length || [...Object.values(state.checks), ...Object.values(state.lessonSaves)].some(k => k.ops.length || k.saving) || (window.speechSynthesis && speechSynthesis.speaking);
       if (!(next > now) || busy || sessionStorage.getItem("diymhq.reloaded") === next) return;
       sessionStorage.setItem("diymhq.reloaded", next); // only one try per version
@@ -1191,48 +1208,6 @@
     };
   }
 
-  // ---------- activity ----------
-  function renderActivity() {
-    const q = state.q.toLowerCase();
-    const since = new Date(Date.now() - 30 * DAY).toISOString();
-    const closes = state.tasks.filter(t => t.status === "done" && !t.closedNotPlanned && (t.closed || "") >= since)
-      .map(t => ({ at: t.closed, role: t.role, kind: "done", text: `Finished: ${t.title}`, issueN: t.n, synthetic: true }));
-    const items = [...state.comments, ...closes].sort((a, b) => b.at.localeCompare(a.at))
-      .filter(c => (!state.person || c.role === state.person) && (!q || c.text.toLowerCase().includes(q)));
-    let html = `<div class="post"><select id="post-role">${CFG.roles.map(r => `<option value="${r.key}" ${r.key === "pm" ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select>
-      <select id="post-kind">${KINDS.map(k => `<option>${k}</option>`).join("")}</select>
-      <input id="post-text" placeholder="Post an update to the team feed"><button class="btn primary" id="post-go">Post</button></div><div class="feed">`;
-    let lastDay = "";
-    items.forEach(c => {
-      const d = new Date(c.at).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
-      if (d !== lastDay) { html += `<div class="fday">${esc(d)}</div>`; lastDay = d; }
-      const task = c.issueN !== state.feedIssue ? byN(c.issueN) : null;
-      html += `<div class="fitem">${avatar(c.role)}<div class="fmain">
-        <div class="ftop"><b>${esc(ROLE[c.role] ? ROLE[c.role].name : (c.author || "Someone"))}</b><span class="kind ${c.kind}">${c.kind}</span><span>${new Date(c.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
-        ${task && !c.synthetic ? `<a data-open="${task.n}" href="#">on: ${esc(task.title)}</a>` : ""}${c.synthetic ? `<a data-open="${task.n}" href="#">open</a>` : ""}</div>
-        <div class="ftext">${esc(c.text)}</div>
-        ${c.stats ? `<div class="stats" style="margin-top:6px">${Object.entries(c.stats).map(([k, v]) => `<span class="tag">${esc(k)}: <b>${esc(v)}</b></span>`).join("")}</div>` : ""}
-      </div></div>`;
-    });
-    html += items.length ? "</div>" : `<div class="empty">No activity yet</div></div>`;
-    $("#view-activity").innerHTML = html;
-    $("#view-activity").querySelectorAll("[data-open]").forEach(a => a.addEventListener("click", e => { e.preventDefault(); openTask(Number(a.dataset.open)); }));
-    $("#post-go").onclick = postFeed;
-    $("#post-text").addEventListener("keydown", e => { if (e.key === "Enter") postFeed(); });
-  }
-  async function postFeed() {
-    const text = $("#post-text").value.trim(); if (!text) return;
-    try {
-      if (!state.feedIssue) {
-        const fi = await gh(`${REPO}/issues`, { method: "POST", body: { title: "📣 Team feed", body: "Team updates and daily check-ins are posted as comments here.", labels: ["feed"] } });
-        state.feedIssue = fi.number;
-      }
-      const meta = { role: $("#post-role").value, kind: $("#post-kind").value };
-      await gh(`${REPO}/issues/${state.feedIssue}/comments`, { method: "POST", body: { body: `<!-- feed ${JSON.stringify(meta)} -->\n${text}` } });
-      $("#post-text").value = ""; toast("Posted"); load();
-    } catch (e) { toast(e.message, true); }
-  }
-
   // ---------- competition ----------
   // Each company is one issue with the label "competitor" (closed as "not planned", so it never shows as a task).
   // Its facts are a ```json block in the issue body; the format is described in CLAUDE.md.
@@ -1292,36 +1267,61 @@
     return at ? `<img class="cflag" src="flags/${FLAGS[at[1]]}.svg" alt="${at[1]}" title="${esc(x.t)}">` : "";
   };
 
-  // Each category has its own color, in the order of the list: [strong, light, text].
-  const GROUP_COLORS = [["#2f7de1", "#dfecfd", "#17498a"], ["#e8772e", "#fde8d9", "#8a3d0c"], ["#1f9d55", "#dcf3e4", "#125c32"], ["#8250df", "#ebe2fc", "#4d2a92"], ["#d9a514", "#fbf0c9", "#6b4f00"], ["#d6457f", "#fce1eb", "#8a1f4b"], ["#74a816", "#e9f5d2", "#3f5f06"], ["#0e97a7", "#d8f1f4", "#07596a"], ["#8a6d5b", "#efe6e0", "#553f32"]];
   // Two symbols per category. No emoji exists for NFC, so its waves are drawn.
   const NFC = `<svg class="nfc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M5 9.5a5 5 0 0 1 0 5M9.5 7a10 10 0 0 1 0 10M14 4.5a15 15 0 0 1 0 15M18.5 2a20 20 0 0 1 0 20"/></svg>`;
-  const GROUP_ICONS = { "Toy brands": "🧸🏬", "Smart toys": "🤖🔊", "NFC toys": NFC + "🪀", "Make your own toy": "🎨🧸", "STEM kits for schools": "🔬🏫", "Smart chess boards": "♟️🔌", "Chess learning apps": "♟️🎓", "Kids make games": "🎮✏️", "Kids run a business": "🧒💰" };
-  const groupIcon = g => `<span class="gicon" aria-hidden="true">${GROUP_ICONS[g] || "🏷️"}</span>`; // a new category gets the tag until it has its own
+  // The Competition page: sections from top to bottom, each with its categories from left to right.
+  // A category has two symbols and its own color: [strong, light, text]. A company joins one with "group" in its data.
+  const COMP_SECTIONS = [
+    { name: "Toys and kits", about: "What families and schools buy today", groups: {
+      "Make your own toy": ["🎨🧸", "#8250df", "#ebe2fc", "#4d2a92"],
+      "STEM kits for schools": ["🔬🏫", "#d9a514", "#fbf0c9", "#6b4f00"],
+      "Toy brands": ["🧸🏬", "#2f7de1", "#dfecfd", "#17498a"] } },
+    { name: "Smart toys", about: "Toys that talk, play stories or unlock something", groups: {
+      "NFC figures": [NFC + "🪀", "#1f9d55", "#dcf3e4", "#125c32"],
+      "Story players": ["🔊📖", "#e8772e", "#fde8d9", "#8a3d0c"],
+      "AI toys": ["🤖💬", "#c2413b", "#fbe3e1", "#7d211d"] } },
+    { name: "Chess", about: "Boards, lessons and apps", groups: {
+      "Smart chess boards": ["♟️🔌", "#d6457f", "#fce1eb", "#8a1f4b"],
+      "Chess for schools": ["♟️🏫", "#74a816", "#e9f5d2", "#3f5f06"],
+      "Chess apps": ["♟️📱", "#0e97a7", "#d8f1f4", "#07596a"] } },
+    { name: "Kids create and earn", about: "Kids make games or run a business", groups: {
+      "Make with AI": ["✨✏️", "#4f5bd5", "#e3e5fb", "#2b3488"],
+      "Minecraft and Roblox": ["🎮🧱", "#5d7183", "#e4e9ee", "#35444f"],
+      "Kids run a business": ["🧒💰", "#8a6d5b", "#efe6e0", "#553f32"] } }
+  ];
+  // A category that isn't listed above still shows, in a last section, until it gets its own place.
+  const compSections = () => {
+    const placed = new Set(COMP_SECTIONS.flatMap(s => Object.keys(s.groups)));
+    const rest = [...new Set(state.competitors.map(c => c.group))].filter(g => !placed.has(g));
+    return [...COMP_SECTIONS, { name: "Other", about: "", groups: Object.fromEntries(rest.map(g => [g, ["🏷️", "#5f6670", "#eef0f3", "#191919"]])) }]
+      .map(s => ({ ...s, groups: Object.entries(s.groups).map(([name, [icon, strong, light, text]]) => ({ name, icon, color: `--g:${strong};--gl:${light};--gt:${text}`, items: state.competitors.filter(c => c.group === name) })).filter(g => g.items.length) }))
+      .map(s => ({ ...s, count: s.groups.reduce((n, g) => n + g.items.length, 0) })).filter(s => s.count);
+  };
 
-  // Categories stand side by side, each with its companies. Only names show; a click on one unfolds how it is doing.
+  // Inside a section, categories stand side by side. Only company names show; a click on one unfolds how it is doing.
   function renderCompetition() {
-    const all = state.competitors, groups = [...new Set(all.map(c => c.group))];
-    if (!groups.includes(state.compGroup)) state.compGroup = "";
-    const root = $("#view-competition"), of = g => all.filter(c => c.group === g);
-    const color = g => { const [strong, light, text] = GROUP_COLORS[groups.indexOf(g) % GROUP_COLORS.length]; return `style="--g:${strong};--gl:${light};--gt:${text}"`; };
+    const all = state.competitors, sections = compSections();
+    if (!sections.some(s => s.name === state.compSection)) state.compSection = "";
+    const root = $("#view-competition");
     const status = c => `<span class="cst ${CSTATUS[c.status] ? c.status : "unclear"}">${CSTATUS[c.status] || CSTATUS.unclear}</span>`;
-    const shown = groups.filter(g => !state.compGroup || g === state.compGroup), visible = shown.flatMap(of);
-    root.innerHTML = `
-      <div class="cmhead"><h2>Competition</h2>
-        ${all.length ? `<div class="chips">${["", ...groups].map(g => `<button class="chip all ${g === state.compGroup ? "on" : ""}" data-cgroup="${esc(g)}">${g ? `<i class="gdot" ${color(g)}></i>${groupIcon(g)}` : ""}${esc(g || "All")} ${g ? of(g).length : all.length}</button>`).join("")}</div>` : ""}
-        <div class="cmbtns">${all.length ? `<button class="btn" id="c-all"></button>` : ""}<button class="btn" id="c-add">+ Add competitor</button></div></div>
-      ${!all.length ? `<div class="empty">No competitors yet. Add the first one.</div>` : `<div class="cgrid ${state.compGroup ? "one" : ""}">
-        ${shown.map(g => `<section class="panel csec" ${color(g)}><h3 class="cgroup">${groupIcon(g)}${esc(g)}</h3><div class="citems">${of(g).map(c => `<details class="ccard" data-card="${c.n}" ${state.compOpen.has(c.n) ? "open" : ""}>
+    const shown = sections.filter(s => !state.compSection || s.name === state.compSection), visible = shown.flatMap(s => s.groups.flatMap(g => g.items));
+    const card = c => `<details class="ccard" data-card="${c.n}" ${state.compOpen.has(c.n) ? "open" : ""}>
           <summary><span class="cname">${esc(c.icon || "🏢")} ${esc(c.name)}${flag(c)}</span></summary>
           <div class="cdet"><div class="cline">${status(c)}<span class="cchk">${c.checked ? `Checked ${esc(fullDate(c.checked))}` : "Never checked"}</span></div>
             <p>${esc(c.broken ? "This company's data can't be read." : c.now || "Not checked yet")}</p>
-            <div class="cline"><button class="linkbtn" data-comp="${c.n}">All facts</button><span class="csoc">${socials(c)}</span></div></div></details>`).join("")}</div></section>`).join("")}
-      </div>`}`;
+            <div class="cline"><button class="linkbtn" data-comp="${c.n}">All facts</button><span class="csoc">${socials(c)}</span></div></div></details>`;
+    root.innerHTML = `
+      <div class="cmhead"><h2>Competition</h2>
+        ${all.length ? `<div class="chips">${[{ name: "", count: all.length }, ...sections].map(s => `<button class="chip all ${s.name === state.compSection ? "on" : ""}" data-csection="${esc(s.name)}">${esc(s.name || "All")} ${s.count}</button>`).join("")}</div>` : ""}
+        <div class="cmbtns">${all.length ? `<button class="btn" id="c-all"></button>` : ""}<button class="btn" id="c-add">+ Add competitor</button></div></div>
+      ${!all.length ? `<div class="empty">No competitors yet. Add the first one.</div>` : shown.map(s => `<section class="cpart">
+        <h3 class="cparth">${esc(s.name)}<small>${esc(s.about)}</small></h3>
+        <div class="cgrid">${s.groups.map(g => `<section class="panel csec" style="${g.color}"><h4 class="cgroup"><span class="gicon" aria-hidden="true">${g.icon}</span>${esc(g.name)}<span class="gcount">${g.items.length}</span></h4>${g.items.map(card).join("")}</section>`).join("")}</div>
+      </section>`).join("")}`;
     const paintAll = () => { const b = $("#c-all"); if (b) b.textContent = visible.every(c => state.compOpen.has(c.n)) ? "Hide details" : "Show details"; };
     root.querySelectorAll("[data-card]").forEach(d => (d.ontoggle = () => { state.compOpen[d.open ? "add" : "delete"](Number(d.dataset.card)); paintAll(); }));
     root.querySelectorAll("[data-comp]").forEach(b => (b.onclick = () => openCompetitor(Number(b.dataset.comp))));
-    root.querySelectorAll("[data-cgroup]").forEach(b => (b.onclick = () => { state.compGroup = b.dataset.cgroup; renderCompetition(); }));
+    root.querySelectorAll("[data-csection]").forEach(b => (b.onclick = () => { state.compSection = b.dataset.csection; renderCompetition(); }));
     if (all.length) $("#c-all").onclick = () => {
       const open = !visible.every(c => state.compOpen.has(c.n));
       root.querySelectorAll("[data-card]").forEach(d => (d.open = open));
@@ -1383,7 +1383,7 @@
   }
 
   function openCompetitorForm(c) {
-    const groups = [...new Set([...state.competitors.map(x => x.group), "Other"])];
+    const groups = [...new Set([...COMP_SECTIONS.flatMap(s => Object.keys(s.groups)), ...state.competitors.map(x => x.group), "Other"])];
     const v = c || { name: "", group: "", icon: "🏢", site: "", status: "unclear", now: "", means: "" };
     $("#drawer").innerHTML = `<div class="dhead"><b>${c ? "Edit company" : "Add competitor"}</b><button class="btn ghost icon" id="d-close" style="margin-left:auto">✕</button></div>
       <div class="dbody">
@@ -1646,7 +1646,7 @@
     same.forEach((x, k) => { if (x.order !== k + 1) { x.order = k + 1; changed.push(x); } });
     const gi = g => { const q = (CFG.groups || []).indexOf(g); return q < 0 ? 999 : q; };
     state.projects.sort((a, b) => (gi(a.group) - gi(b.group)) || (a.order - b.order) || (a.n - b.n));
-    renderBoard();
+    renderProjects();
     try { for (const x of changed) await gh(`${REPO}/milestones/${x.n}`, { method: "PATCH", body: { description: projDesc(x) } }); }
     catch (e) { toast(e.message, true); load(); }
   }
@@ -1662,7 +1662,7 @@
           <label for="p-due">Deadline</label><input type="date" id="p-due" value="${esc(p.due)}">
           <label for="p-icon">Icon</label><input type="url" id="p-icon" value="${esc(p.icon || "📁")}" maxlength="4" style="width:70px;font-size:18px">
           <label for="p-group">Section</label><select id="p-group">${(CFG.groups || ["Other"]).map(g => `<option ${g === (p.group || "Other") ? "selected" : ""}>${esc(g)}</option>`).join("")}</select>
-          <label for="p-order">Position</label><input type="url" id="p-order" value="${esc(p.order || 50)}" style="width:70px" title="1 = top of the board">
+          <label for="p-order">Position</label><input type="url" id="p-order" value="${esc(p.order || 50)}" style="width:70px" title="1 = top of its section">
         </div>
         <div><div class="hlabel">Notes</div><textarea class="dnote" id="p-notes" placeholder="Key results, links">${esc(p.notes)}</textarea></div>
         ${n ? `<div class="links"><a href="https://github.com/${esc(CFG.owner)}/${esc(CFG.repo)}/milestone/${n}" target="_blank" rel="noopener">Open on GitHub</a></div>` : ""}
@@ -1714,13 +1714,16 @@
     $("#drawer-bg").onclick = closeDrawer;
     document.addEventListener("keydown", e => {
       if (e.key === "Escape") closeDrawer();
-      if (e.key === "n" && !$("#app").hidden && $("#drawer").hidden && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); openNew(); }
+      if (e.key === "n" && !$("#app").hidden && $("#drawer").hidden && !$("#profile").open && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); openNew(); }
     });
     window.addEventListener("focus", () => { if (state.token && !$("#app").hidden) load(true); });
     setInterval(() => { if (state.token && !document.hidden && $("#drawer").hidden) load(true); }, 60000);
     setInterval(checkVersion, 5 * 60000);
     document.addEventListener("visibilitychange", () => { if (!document.hidden) checkVersion(); });
-    const h = location.hash.slice(1); if (["board", "people", "calendar", "insights", "activity", "reports", "events", "competition", "sakurajima"].includes(h)) state.view = h;
+    // Links and bookmarks from before the tabs were renamed (2026-12-28) still work.
+    const OLD_TABS = { board: "projects", people: "team", insights: "analytics", activity: "projects" };
+    const h = location.hash.slice(1), view = OLD_TABS[h] || h;
+    if (document.querySelector(`.tab[data-view="${CSS.escape(view)}"]`)) state.view = view;
   }
 
   // Undo a browser zoom-out (Chrome remembers zoom per site). Below 90% zoom the page scales itself back to 100%.
