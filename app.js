@@ -29,6 +29,7 @@
     drafts: {}, maiPage: localStorage.getItem("diymhq.maiPage") || "", maiOpen: new Set(),
     openReports: new Set(JSON.parse(localStorage.getItem("diymhq.openReports") || "[]")),
     competitors: [], compGroup: "", compOpen: new Set(),
+    events: [], eventShow: "",
     lessons: [], lessonLang: localStorage.getItem("diymhq.lessonLang") || "", lessonOpen: {}, lessonSaves: {}, roles: {}, revealed: new Set(),
     limits: { n: 0, saved: {}, edits: {}, saving: false, failed: false, savedAt: 0 },
     calMonth: null, tables: {}, loadedAt: null
@@ -190,8 +191,9 @@
       const feedRaw = all.find(i => i.labels.some(l => (l.name || l) === "feed"));
       state.feedIssue = feedRaw ? feedRaw.number : null;
       const has = (i, name) => i.labels.some(l => (l.name || l) === name);
-      state.tasks = all.filter(i => !has(i, "feed") && !has(i, COMP_LABEL) && !has(i, LIMITS_LABEL) && !has(i, LESSON_LABEL)).map(parseTask);
+      state.tasks = all.filter(i => !has(i, "feed") && !has(i, COMP_LABEL) && !has(i, EVENT_LABEL) && !has(i, LIMITS_LABEL) && !has(i, LESSON_LABEL)).map(parseTask);
       state.competitors = sortCompetitors(all.filter(i => has(i, COMP_LABEL)).map(parseCompetitor));
+      state.events = sortEvents(all.filter(i => has(i, EVENT_LABEL)).map(parseEvent));
       readLimits(all.find(i => has(i, LIMITS_LABEL)), askedIssues);
       readLessons(all.filter(i => has(i, LESSON_LABEL)), askedIssues);
       const asked = Date.now();
@@ -252,12 +254,12 @@
     pf.innerHTML = `<option value="">All projects</option>` + [...new Set(openP.map(p => p.group))].map(g => `<optgroup label="${esc(g)}">${openP.filter(p => p.group === g).map(p => `<option value="${p.n}" ${String(p.n) === state.project ? "selected" : ""}>${esc(p.icon)} ${esc(p.title)}</option>`).join("")}</optgroup>`).join("");
     document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b.dataset.view === state.view));
     document.querySelectorAll(".view").forEach(v => (v.hidden = v.id !== "view-" + state.view));
-    $("#filters").hidden = ["people", "competition", "sakurajima"].includes(state.view);
+    $("#filters").hidden = ["people", "events", "competition", "sakurajima"].includes(state.view);
     [["reports", "Reports", reportItems()], ["sakurajima", "Sakurajima", maiItems()]].forEach(([view, label, items]) => {
       const unread = state.view === view ? 0 : items.filter(c => c.at > seenAt(view)).length;
       document.querySelector(`.tab[data-view="${view}"]`).innerHTML = label + (unread ? ` <span class="badge">${unread}</span>` : "");
     });
-    ({ board: renderBoard, people: renderPeople, calendar: renderCalendar, insights: renderInsights, activity: renderActivity, reports: renderReports, competition: renderCompetition, sakurajima: renderSakurajima })[state.view]();
+    ({ board: renderBoard, people: renderPeople, calendar: renderCalendar, insights: renderInsights, activity: renderActivity, reports: renderReports, events: renderEvents, competition: renderCompetition, sakurajima: renderSakurajima })[state.view]();
   }
 
   function renderPeopleFilter() {
@@ -1283,9 +1285,9 @@
     .map(([name, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener" aria-label="${esc(c.name)} on ${name}">${name}</a>`).join("");
 
   // Flags are pictures in flags/ because Chrome on Windows doesn't show flag emojis. The country is read from the "Based in" fact.
-  const FLAGS = { "USA": "us", "Denmark": "dk", "Canada": "ca", "Germany": "de", "UK": "gb", "Japan": "jp", "Italy": "it", "Singapore": "sg", "Hong Kong": "hk", "Israel": "il", "India": "in", "Australia": "au", "Sweden": "se", "Netherlands": "nl", "China": "cn", "Ukraine": "ua", "Egypt": "eg", "Georgia": "ge", "France": "fr", "Spain": "es", "Portugal": "pt", "Poland": "pl", "Switzerland": "ch", "Austria": "at", "Belgium": "be", "Ireland": "ie", "Finland": "fi", "Norway": "no", "Estonia": "ee", "Czechia": "cz", "Turkey": "tr", "South Korea": "kr", "Taiwan": "tw", "UAE": "ae", "Saudi Arabia": "sa", "Brazil": "br", "New Zealand": "nz" };
-  const flag = c => {
-    const x = cellOf(c, "base"); if (x.k === "unknown") return "";
+  const FLAGS = { "USA": "us", "Denmark": "dk", "Canada": "ca", "Germany": "de", "UK": "gb", "Japan": "jp", "Italy": "it", "Singapore": "sg", "Hong Kong": "hk", "Israel": "il", "India": "in", "Australia": "au", "Sweden": "se", "Netherlands": "nl", "China": "cn", "Ukraine": "ua", "Egypt": "eg", "Georgia": "ge", "France": "fr", "Spain": "es", "Portugal": "pt", "Poland": "pl", "Switzerland": "ch", "Austria": "at", "Belgium": "be", "Ireland": "ie", "Finland": "fi", "Norway": "no", "Estonia": "ee", "Czechia": "cz", "Turkey": "tr", "South Korea": "kr", "Taiwan": "tw", "UAE": "ae", "Saudi Arabia": "sa", "Brazil": "br", "New Zealand": "nz", "Uzbekistan": "uz", "United Kingdom": "gb", "United Arab Emirates": "ae", "United States": "us" };
+  const flag = c => { const x = cellOf(c, "base"); return x.k === "unknown" ? "" : flagOf(x); };
+  const flagOf = x => {
     const at = Object.keys(FLAGS).map(k => [x.t.search(new RegExp(`\\b${k}\\b`)), k]).filter(f => f[0] >= 0).sort((a, b) => a[0] - b[0])[0];
     return at ? `<img class="cflag" src="flags/${FLAGS[at[1]]}.svg" alt="${at[1]}" title="${esc(x.t)}">` : "";
   };
@@ -1423,6 +1425,100 @@
         state.competitors = state.competitors.filter(x => x.n !== c.n); closeDrawer(); render(); toast("No longer tracked");
       } catch (e) { toast(e.message, true); }
     };
+  }
+
+  // ---------- events ----------
+  // Each show or fair is one issue with the label "event" (closed as "not planned", so it never shows as a task).
+  // Its data is a ```json block in the issue body; the format is described in CLAUDE.md, "Events tab".
+  const EVENT_LABEL = "event";
+  const EVENT_ICONS = { "School show": "🏫", "Toy fair": "🧸", "Maker fair": "🛠️", "Tech show": "💡", "Games and chess": "♟️", "3D printing": "🖨️", "Competition": "🏆" };
+  const EV_JOIN = { yes: "We can take part", maybe: "Maybe, to check", watch: "Only watch" };
+  const EV_SCHOOLS = { high: "Reaches schools", some: "Some schools", low: "Few schools" };
+  const EV_COMPANY = { "needed": "Registered company needed", "not needed": "No registered company needed", "unclear": "Not clear if a registered company is needed" };
+  const EV_PLAN = { "": "Not decided", going: "We take part", visit: "Only visit", skip: "Skip this year" };
+  const EV_SHOW = { "": "All", join: "We could take part", schools: "Reaches schools", plan: "Our plans" };
+
+  function parseEvent(i) {
+    const m = (i.body || "").match(/```json\s*\n([\s\S]*?)\n```/);
+    let d = {}, broken = !m;
+    if (m) { try { d = JSON.parse(m[1]) || {}; } catch (e) { broken = true; } }
+    return { type: "Other", ...d, start: /^\d{4}-\d{2}(-\d{2})?$/.test(d.start || "") ? d.start : "", end: d.end || d.start || "",
+      plan: EV_PLAN[d.plan] ? d.plan : "", src: [].concat(d.src || []).map(u => String(u).replace(/[`\s]+/g, "")), // GitHub can wrap long links in backticks
+      n: i.number, name: i.title, broken };
+  }
+  const sortEvents = list => list.sort((a, b) => (a.start || "9999").localeCompare(b.start || "9999") || a.n - b.n);
+  const eventOver = e => !!e.start && e.end < today().slice(0, e.end.length);
+  const daysTo = d => Math.round((new Date(d + "T00:00:00") - new Date(today() + "T00:00:00")) / DAY);
+  const inDays = n => n < 0 ? "passed" : n === 0 ? "today" : n === 1 ? "tomorrow" : n < 60 ? `in ${n} days` : `in ${Math.round(n / 30.4)} months`;
+  const monthName = m => new Date(m + "-01T00:00:00").toLocaleDateString(undefined, { month: "long", year: "numeric" });
+  function eventDates(e) {
+    if (!e.start) return "Date not known yet";
+    const f = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" }), at = d => new Date(d + "T00:00:00");
+    const text = e.start.length === 7 ? monthName(e.start) : e.end.length === 7 ? f.format(at(e.start)) : f.formatRange(at(e.start), at(e.end));
+    return text + (e.dateSure === false ? " (our estimate)" : "");
+  }
+  const eventPlace = e => [e.city, e.country].filter(Boolean).join(", ") || (e.online ? "Online" : "Place not known yet");
+  const hasDeadline = e => /^\d{4}-\d{2}-\d{2}$/.test(e.deadline || "");
+  const deadlineOpen = e => hasDeadline(e) && daysTo(e.deadline) >= 0;
+  const eventIcon = e => `<span aria-hidden="true">${EVENT_ICONS[e.type] || "📅"}</span>`;
+
+  // Soonest deadlines on top, then every coming event month by month. A click on one opens all its details.
+  function renderEvents() {
+    const root = $("#view-events"), coming = state.events.filter(e => !eventOver(e)), past = state.events.filter(eventOver).reverse();
+    const fits = { "": () => true, join: e => e.join === "yes" || e.join === "maybe", schools: e => e.schools === "high", plan: e => e.plan === "going" || e.plan === "visit" };
+    const shown = coming.filter(fits[state.eventShow]);
+    const next = shown.filter(e => deadlineOpen(e) && e.join !== "watch" && e.plan !== "skip").sort((a, b) => a.deadline.localeCompare(b.deadline)).slice(0, 4);
+    const row = e => `<button class="evrow ${e.plan === "skip" ? "skip" : ""}" data-event="${e.n}">
+      <span class="evwhen">${esc(eventDates(e))}</span>
+      <span class="evmain"><b>${eventIcon(e)} ${esc(e.name)}</b><small>${esc(e.broken ? "This event's data can't be read." : eventPlace(e))}${e.country ? flagOf({ t: e.country }) : ""}</small></span>
+      <span class="evtags">${e.plan ? `<span class="tag plan">${EV_PLAN[e.plan]}</span>` : ""}${e.schools === "high" ? `<span class="tag blue">Reaches schools</span>` : ""}${EV_JOIN[e.join] ? `<span class="tag ${{ yes: "green", maybe: "amber" }[e.join] || ""}">${EV_JOIN[e.join]}</span>` : ""}</span>
+      <span class="evdue">${eventOver(e) || e.join === "watch" ? "" : hasDeadline(e) ? (deadlineOpen(e) ? `Apply by ${esc(fmtDate(e.deadline))}<small>${inDays(daysTo(e.deadline))}</small>` : `<small>Deadline passed</small>`) : `<small class="evnote">${esc(e.deadlineNote || "No deadline found")}</small>`}</span></button>`;
+    const months = [...new Set(shown.map(e => e.start.slice(0, 7)))];
+    root.innerHTML = `
+      <div class="cmhead"><h2>Upcoming events</h2>
+        <div class="chips">${Object.entries(EV_SHOW).map(([k, v]) => `<button class="chip all ${k === state.eventShow ? "on" : ""}" data-evshow="${k}">${v} ${coming.filter(fits[k]).length}</button>`).join("")}</div></div>
+      ${next.length ? `<h3 class="evh">Next deadlines</h3><div class="evnext">${next.map(e => `<button class="panel evcard ${daysTo(e.deadline) <= 14 ? "soon" : ""}" data-event="${e.n}">
+        <span class="evin">${inDays(daysTo(e.deadline))}</span><b>${eventIcon(e)} ${esc(e.name)}</b><small>Apply by ${esc(fullDate(e.deadline))}</small></button>`).join("")}</div>` : ""}
+      ${months.map(m => `<h3 class="evh">${m ? esc(monthName(m)) : "Date not known yet"}</h3><div class="panel evlist">${shown.filter(e => e.start.slice(0, 7) === m).map(row).join("")}</div>`).join("")}
+      ${shown.length ? "" : `<div class="empty">${{ "": "No events yet. Ask Makima to add one.", plan: "Nothing planned yet. Open an event and choose “Our plan”." }[state.eventShow] || "No events here."}</div>`}
+      ${past.length && !state.eventShow ? `<details class="evpast"><summary>Past events ${past.length}</summary><div class="panel evlist">${past.map(row).join("")}</div></details>` : ""}`;
+    root.querySelectorAll("[data-event]").forEach(b => (b.onclick = () => openEvent(Number(b.dataset.event))));
+    root.querySelectorAll("[data-evshow]").forEach(b => (b.onclick = () => { state.eventShow = b.dataset.evshow; renderEvents(); }));
+  }
+
+  function openEvent(n) {
+    const e = state.events.find(x => x.n === n); if (!e) return;
+    const part = (label, text) => text ? `<div><div class="hlabel">${label}</div><p class="ctext2">${esc(text)}</p></div>` : "";
+    const due = [hasDeadline(e) ? `${fullDate(e.deadline)} (${inDays(daysTo(e.deadline))})` : "", e.deadlineNote || ""].filter(Boolean).join(". ");
+    const facts = [["When", eventDates(e) + (e.start.length === 10 ? `, ${e.start.slice(0, 4)}` : "")], ["Where", eventPlace(e) + (e.online && e.city ? ", also online" : "")], ["Schools", EV_SCHOOLS[e.schools] || "Not checked yet"],
+      ["Taking part", EV_JOIN[e.join] || "Not checked yet"], ["Apply by", due || "Not found yet"], ["Cost", e.cost || "Not found yet"], ["Company", EV_COMPANY[e.company] || "Not checked yet"], ["Our report", fullDate(e.report) || "None planned"]];
+    $("#drawer").innerHTML = `<div class="dhead"><b>${esc(e.type)}</b><button class="btn ghost icon" id="d-close" style="margin-left:auto">✕</button></div>
+      <div class="dbody">
+        <h2 class="vtitle">${eventIcon(e)} ${esc(e.name)}</h2>
+        ${safeUrl(e.site) ? `<div class="csoc">${source(e.site)}</div>` : ""}
+        ${e.broken ? `<p class="ctext2">This event's data can't be read. Ask Shoko to fix it.</p>` : `
+        <div class="fields"><label for="ev-plan">Our plan</label><select id="ev-plan">${options(EV_PLAN, e.plan)}</select></div>
+        ${part("Why it fits us (our view)", e.why)}${part("How to take part", e.how)}
+        <div>${facts.map(([k, v]) => `<div class="cfact still"><span>${k}</span><span>${esc(v)}</span></div>`).join("")}</div>
+        <div class="muted small">${e.checked ? `Checked ${esc(fullDate(e.checked))}` : "Not checked yet"}${e.src.length ? ` · Sources: ${e.src.map(source).join(", ")}` : ""}</div>`}
+      </div>
+      <div class="dfoot"><span class="grow"></span><button class="btn" id="d-cancel">Close</button></div>`;
+    showDrawer();
+    if (!e.broken) $("#ev-plan").onchange = async ev => {
+      const sel = ev.target; sel.disabled = true;
+      try { await saveEventPlan(n, sel.value); toast("Saved"); }
+      catch (err) { sel.value = e.plan; toast(err.message, true); }
+      sel.disabled = false;
+    };
+  }
+  // Reads the newest version first, so a choice here never overwrites something Claude saved in the meantime.
+  async function saveEventPlan(n, plan) {
+    const i = await gh(`${REPO}/issues/${n}`), old = parseEvent(i);
+    if (old.broken) throw new Error("This event's data can't be read, so nothing was saved. Ask Shoko to fix it.");
+    const body = i.body.replace(/```json\s*\n([\s\S]*?)\n```/, (m, json) => "```json\n" + JSON.stringify({ ...JSON.parse(json), plan }, null, 1) + "\n```");
+    const saved = parseEvent(await gh(`${REPO}/issues/${n}`, { method: "PATCH", body: { body } }));
+    state.events = sortEvents(state.events.map(x => x.n === n ? saved : x));
+    render();
   }
 
   // ---------- task changes ----------
@@ -1624,7 +1720,7 @@
     setInterval(() => { if (state.token && !document.hidden && $("#drawer").hidden) load(true); }, 60000);
     setInterval(checkVersion, 5 * 60000);
     document.addEventListener("visibilitychange", () => { if (!document.hidden) checkVersion(); });
-    const h = location.hash.slice(1); if (["board", "people", "calendar", "insights", "activity", "reports", "competition", "sakurajima"].includes(h)) state.view = h;
+    const h = location.hash.slice(1); if (["board", "people", "calendar", "insights", "activity", "reports", "events", "competition", "sakurajima"].includes(h)) state.view = h;
   }
 
   // Undo a browser zoom-out (Chrome remembers zoom per site). Below 90% zoom the page scales itself back to 100%.
