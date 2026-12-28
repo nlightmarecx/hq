@@ -34,7 +34,7 @@ a:hover { text-decoration: underline; }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: calc(16px * var(--fs, 1)); white-space: nowrap; }
 .logo { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: var(--accent); color: #fff; font-size: 12px; }
 .tabs { display: flex; gap: 2px; overflow-x: auto; }
-.tab { border: 0; background: none; padding: 8px 14px; border-radius: 8px; cursor: pointer; color: var(--text-2); font-weight: 500; white-space: nowrap; }
+.tab { border: 0; background: none; padding: 8px 11px; border-radius: 8px; cursor: pointer; color: var(--text-2); font-weight: 500; white-space: nowrap; }
 .tab:hover { background: var(--col); color: var(--text); }
 .tab.active { background: var(--text); color: #fff; }
 .top-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
@@ -402,6 +402,33 @@ table.data td.n, table.data th.n { text-align: right; font-variant-numeric: tabu
 }
 
 @media (max-width: 700px) { .cgrid, .one .citems { grid-template-columns: minmax(0, 1fr); } }
+
+/* Events */
+.evh { margin: 20px 0 8px; font-size: calc(15px * var(--fs, 1)); }
+.evnext { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.evcard { display: flex; flex-direction: column; gap: 4px; border: 0; border-top: 4px solid var(--s-doing); text-align: left; cursor: pointer; }
+.evcard.soon { border-color: var(--danger); }
+.evcard:hover, .evrow:hover { background: var(--bg); }
+.evin { font-size: calc(18px * var(--fs, 1)); font-weight: 700; }
+.evcard.soon .evin { color: var(--danger); }
+.evcard small, .evrow small { color: var(--text-2); font-size: calc(12px * var(--fs, 1)); font-weight: 400; }
+.evlist { padding: 0; overflow: hidden; }
+.evrow { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto 130px; gap: 6px 16px; align-items: center; width: 100%; padding: 11px 16px; border: 0; border-top: 1px solid var(--line); background: none; text-align: left; cursor: pointer; line-height: 1.4; }
+.evrow:first-child { border-top: 0; }
+.evrow.skip { opacity: .6; }
+.evwhen { color: var(--text-2); font-weight: 600; }
+.evmain small, .evdue small { display: block; }
+.evtags { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.evdue { font-weight: 600; font-size: calc(13px * var(--fs, 1)); }
+.tag.blue { background: #e8f1fc; color: #1b64be; font-weight: 600; }
+.tag.plan { background: var(--text); color: #fff; font-weight: 600; }
+.evpast { margin-top: 24px; }
+.evpast summary { cursor: pointer; color: var(--text-2); font-weight: 600; margin-bottom: 8px; }
+.cfact.still, .cfact.still:hover { cursor: default; background: none; }
+@media (max-width: 760px) {
+  .evrow { grid-template-columns: minmax(0, 1fr); padding: 12px; }
+  .evtags { justify-content: flex-start; }
+}
 
 /* Sakurajima */
 .mai { display: grid; grid-template-columns: 300px minmax(0, 860px); gap: 16px; align-items: start; }
