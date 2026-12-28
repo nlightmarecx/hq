@@ -37,11 +37,16 @@ a:hover { text-decoration: underline; }
 .tab { border: 0; background: none; padding: 8px 11px; border-radius: 8px; cursor: pointer; color: var(--text-2); font-weight: 500; white-space: nowrap; }
 .tab:hover { background: var(--col); color: var(--text); }
 .tab.active { background: var(--text); color: #fff; }
-/* Calendar and Sakurajima are Luka's own day, set apart from the company tabs. */
-.tabs-day { display: flex; gap: 2px; flex: none; margin-right: 12px; border-radius: 8px; background: #e0f2f5; }
-.tabs-day .tab { color: #0b5a70; font-weight: 600; }
-.tabs-day .tab:hover { background: #c8e7ed; }
-.tabs-day .tab.active { background: #0e7490; color: #fff; }
+/* Calendar is only a symbol. Sakurajima and Team each have their own color, apart from the other tabs. */
+.tab-icon { flex: none; padding: 6px 10px; }
+.tab-icon svg { display: block; width: calc(20px * var(--fs, 1)); height: calc(20px * var(--fs, 1)); }
+.tab-mai, .tab-team { margin: 0 2px; font-weight: 600; }
+.tab-mai { background: #e0f2f5; color: #0b5a70; }
+.tab-mai:hover { background: #c8e7ed; color: #0b5a70; }
+.tab-mai.active { background: #0e7490; color: #fff; }
+.tab-team { background: #fdebdd; color: #8a3d0c; }
+.tab-team:hover { background: #fadbc4; color: #8a3d0c; }
+.tab-team.active { background: #b4501a; color: #fff; }
 .top-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 .sync { color: var(--text-3); font-size: calc(12px * var(--fs, 1)); white-space: nowrap; }
 .btn { border: 1px solid var(--line); background: var(--surface); padding: 7px 14px; border-radius: 8px; cursor: pointer; font-weight: 500; white-space: nowrap; }
