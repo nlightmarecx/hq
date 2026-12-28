@@ -44,7 +44,7 @@ a:hover { text-decoration: underline; }
 .tab-mai { background: #e0f2f5; color: #0b5a70; }
 .tab-mai:hover { background: #c8e7ed; color: #0b5a70; }
 .tab-mai.active { background: #0e7490; color: #fff; }
-.tab-ears { width: calc(26px * var(--fs, 1)); height: calc(26px * var(--fs, 1)); margin: -6px 0 -6px 1px; vertical-align: middle; }
+.tab-face { width: calc(22px * var(--fs, 1)); height: calc(22px * var(--fs, 1)); margin: -4px 0 -4px 3px; border-radius: 50%; vertical-align: middle; }
 .tab-team { background: #fdebdd; color: #8a3d0c; }
 .tab-team:hover { background: #fadbc4; color: #8a3d0c; }
 .tab-team.active { background: #b4501a; color: #fff; }
