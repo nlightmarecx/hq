@@ -1285,7 +1285,7 @@
     .map(([name, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener" aria-label="${esc(c.name)} on ${name}">${name}</a>`).join("");
 
   // Flags are pictures in flags/ because Chrome on Windows doesn't show flag emojis. The country is read from the "Based in" fact.
-  const FLAGS = { "USA": "us", "Denmark": "dk", "Canada": "ca", "Germany": "de", "UK": "gb", "Japan": "jp", "Italy": "it", "Singapore": "sg", "Hong Kong": "hk", "Israel": "il", "India": "in", "Australia": "au", "Sweden": "se", "Netherlands": "nl", "China": "cn", "Ukraine": "ua", "Egypt": "eg", "Georgia": "ge", "France": "fr", "Spain": "es", "Portugal": "pt", "Poland": "pl", "Switzerland": "ch", "Austria": "at", "Belgium": "be", "Ireland": "ie", "Finland": "fi", "Norway": "no", "Estonia": "ee", "Czechia": "cz", "Turkey": "tr", "South Korea": "kr", "Taiwan": "tw", "UAE": "ae", "Saudi Arabia": "sa", "Brazil": "br", "New Zealand": "nz" };
+  const FLAGS = { "USA": "us", "Denmark": "dk", "Canada": "ca", "Germany": "de", "UK": "gb", "Japan": "jp", "Italy": "it", "Singapore": "sg", "Hong Kong": "hk", "Israel": "il", "India": "in", "Australia": "au", "Sweden": "se", "Netherlands": "nl", "China": "cn", "Ukraine": "ua", "Egypt": "eg", "Georgia": "ge", "France": "fr", "Spain": "es", "Portugal": "pt", "Poland": "pl", "Switzerland": "ch", "Austria": "at", "Belgium": "be", "Ireland": "ie", "Finland": "fi", "Norway": "no", "Estonia": "ee", "Czechia": "cz", "Turkey": "tr", "South Korea": "kr", "Taiwan": "tw", "UAE": "ae", "Saudi Arabia": "sa", "Brazil": "br", "New Zealand": "nz", "Uzbekistan": "uz", "United Kingdom": "gb", "United Arab Emirates": "ae", "United States": "us" };
   const flag = c => { const x = cellOf(c, "base"); return x.k === "unknown" ? "" : flagOf(x); };
   const flagOf = x => {
     const at = Object.keys(FLAGS).map(k => [x.t.search(new RegExp(`\\b${k}\\b`)), k]).filter(f => f[0] >= 0).sort((a, b) => a[0] - b[0])[0];
@@ -1443,7 +1443,8 @@
     let d = {}, broken = !m;
     if (m) { try { d = JSON.parse(m[1]) || {}; } catch (e) { broken = true; } }
     return { type: "Other", ...d, start: /^\d{4}-\d{2}(-\d{2})?$/.test(d.start || "") ? d.start : "", end: d.end || d.start || "",
-      plan: EV_PLAN[d.plan] ? d.plan : "", src: [].concat(d.src || []), n: i.number, name: i.title, broken };
+      plan: EV_PLAN[d.plan] ? d.plan : "", src: [].concat(d.src || []).map(u => String(u).replace(/[`\s]+/g, "")), // GitHub can wrap long links in backticks
+      n: i.number, name: i.title, broken };
   }
   const sortEvents = list => list.sort((a, b) => (a.start || "9999").localeCompare(b.start || "9999") || a.n - b.n);
   const eventOver = e => !!e.start && e.end < today().slice(0, e.end.length);
@@ -1471,7 +1472,7 @@
       <span class="evwhen">${esc(eventDates(e))}</span>
       <span class="evmain"><b>${eventIcon(e)} ${esc(e.name)}</b><small>${esc(e.broken ? "This event's data can't be read." : eventPlace(e))}${e.country ? flagOf({ t: e.country }) : ""}</small></span>
       <span class="evtags">${e.plan ? `<span class="tag plan">${EV_PLAN[e.plan]}</span>` : ""}${e.schools === "high" ? `<span class="tag blue">Reaches schools</span>` : ""}${EV_JOIN[e.join] ? `<span class="tag ${{ yes: "green", maybe: "amber" }[e.join] || ""}">${EV_JOIN[e.join]}</span>` : ""}</span>
-      <span class="evdue">${eventOver(e) || e.join === "watch" ? "" : hasDeadline(e) ? (deadlineOpen(e) ? `Apply by ${esc(fmtDate(e.deadline))}<small>${inDays(daysTo(e.deadline))}</small>` : `<small>Deadline passed</small>`) : `<small>No deadline found</small>`}</span></button>`;
+      <span class="evdue">${eventOver(e) || e.join === "watch" ? "" : hasDeadline(e) ? (deadlineOpen(e) ? `Apply by ${esc(fmtDate(e.deadline))}<small>${inDays(daysTo(e.deadline))}</small>` : `<small>Deadline passed</small>`) : `<small class="evnote">${esc(e.deadlineNote || "No deadline found")}</small>`}</span></button>`;
     const months = [...new Set(shown.map(e => e.start.slice(0, 7)))];
     root.innerHTML = `
       <div class="cmhead"><h2>Upcoming events</h2>
