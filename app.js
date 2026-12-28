@@ -255,7 +255,7 @@
     document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b.dataset.view === state.view));
     document.querySelectorAll(".view").forEach(v => (v.hidden = v.id !== "view-" + state.view));
     $("#filters").hidden = ["team", "events", "competition", "sakurajima"].includes(state.view);
-    [["reports", "Reports", reportItems()], ["sakurajima", "Sakurajima", maiItems()]].forEach(([view, label, items]) => {
+    [["reports", "Reports", reportItems()], ["sakurajima", "Sakurajima 🐰", maiItems()]].forEach(([view, label, items]) => {
       const unread = state.view === view ? 0 : items.filter(c => c.at > seenAt(view)).length;
       document.querySelector(`.tab[data-view="${view}"]`).innerHTML = label + (unread ? ` <span class="badge">${unread}</span>` : "");
     });
