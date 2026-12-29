@@ -202,7 +202,16 @@
       state.comments = cs.map(parseFeed).filter(c => c.meta.kind !== "check");
       state.loadedAt = new Date();
       // Redrawing wipes selected text, so a background refresh waits until nothing is selected and no answer is being typed.
-      if (!quiet || !(selectingText() || document.activeElement.matches(".qin"))) render();
+      // Luka studies on the Sakurajima tab, so there it also waits until something really changed.
+      const sig = JSON.stringify([all, ms, cs, today()]), same = quiet && state.view === "sakurajima" && state.drawn === state.view + sig;
+      if (same) paintSync();
+      else if (!quiet || !(selectingText() || document.activeElement.matches(".qin"))) {
+        const y = window.scrollY;
+        render(); state.drawn = state.view + sig;
+        if (quiet) window.scrollTo(0, y);
+      }
+      const back = state.comeBack; state.comeBack = null;
+      if (back && back.view === state.view) window.scrollTo(0, back.y);
     } catch (e) {
       if (e.status === 401) { localStorage.removeItem(TOKEN_KEY); state.token = ""; showSetup("That key was not accepted by GitHub. Please make a new one."); return; }
       if (e.status === 404) { showSetup(`GitHub could not find ${CFG.owner}/${CFG.repo} with this key. Check that the key has access to that repository.`); return; }
@@ -246,8 +255,9 @@
   const isLate = t => t.status !== "done" && t.due && t.due < today();
 
   // ---------- render ----------
+  const paintSync = () => ($("#sync").textContent = state.loadedAt ? `Updated ${state.loadedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "");
   function render() {
-    $("#sync").textContent = state.loadedAt ? `Updated ${state.loadedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "";
+    paintSync();
     renderPeopleFilter();
     const pf = $("#project-filter");
     const openP = state.projects.filter(p => p.open);
@@ -621,6 +631,7 @@
   }
   // "Show more" is only offered when a folded report is cut off, which depends on the text size.
   function fitReports() {
+    if (state.view !== "reports") return; // measuring while another tab is half drawn makes the browser jump to the top
     document.querySelectorAll("#view-reports .rcard").forEach(r => {
       const b = r.querySelector(".rbody"), cut = b.classList.contains("clamp") && b.scrollHeight > b.clientHeight + 4;
       r.querySelector(".rmore").hidden = b.classList.contains("clamp") && !cut;
@@ -994,6 +1005,7 @@
         || Object.keys(state.limits.edits).length || [...Object.values(state.checks), ...Object.values(state.lessonSaves)].some(k => k.ops.length || k.saving) || (window.speechSynthesis && speechSynthesis.speaking);
       if (!(next > now) || busy || sessionStorage.getItem("diymhq.reloaded") === next) return;
       sessionStorage.setItem("diymhq.reloaded", next); // only one try per version
+      sessionStorage.setItem("diymhq.comeBack", JSON.stringify({ view: state.view, y: window.scrollY, lessonOpen: state.lessonOpen }));
       location.reload();
     } catch (e) {} // offline: try again later
   }
@@ -1724,6 +1736,10 @@
     const OLD_TABS = { board: "projects", people: "team", insights: "analytics", activity: "projects" };
     const h = location.hash.slice(1), view = OLD_TABS[h] || h;
     if (document.querySelector(`.tab[data-view="${CSS.escape(view)}"]`)) state.view = view;
+    // After an automatic reload, go back to the same tab, lesson and place on the page.
+    state.comeBack = JSON.parse(sessionStorage.getItem("diymhq.comeBack") || "null");
+    sessionStorage.removeItem("diymhq.comeBack");
+    if (state.comeBack) { state.view = state.comeBack.view; state.lessonOpen = state.comeBack.lessonOpen || {}; }
   }
 
   // Undo a browser zoom-out (Chrome remembers zoom per site). Below 90% zoom the page scales itself back to 100%.
