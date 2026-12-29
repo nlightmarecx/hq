@@ -502,7 +502,7 @@ table.data td.n, table.data th.n { text-align: right; font-variant-numeric: tabu
 .lhead, .lfoot { display: flex; flex-direction: column; gap: 10px; }
 .lhead h2 { margin: 0; font-size: 1.6em; line-height: 1.25; text-wrap: balance; }
 .lhead .muted, .lstep .muted { color: var(--text-2); }
-.lhead .muted, .lesson .chip, .lesson .btn, .lbar, .lprog { font-size: .82em; }
+.lhead .muted, .lstock, .lesson .chip, .lesson .btn, .lbar, .lprog { font-size: .82em; }
 .lprog { display: flex; align-items: center; gap: 12px; color: var(--text-2); }
 .lprog > div { flex: 1; height: 8px; border-radius: 4px; background: var(--col); overflow: hidden; }
 .lprog i { display: block; height: 100%; background: #0b7a24; border-radius: 4px; transition: width .25s; }

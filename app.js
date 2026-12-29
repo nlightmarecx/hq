@@ -30,7 +30,7 @@
     openReports: new Set(JSON.parse(localStorage.getItem("diymhq.openReports") || "[]")),
     competitors: [], compSection: "", compOpen: new Set(),
     events: [], eventShow: "",
-    lessons: [], lessonLang: localStorage.getItem("diymhq.lessonLang") || "", lessonOpen: {}, lessonSaves: {}, roles: {}, revealed: new Set(),
+    lessons: [], lessonLang: localStorage.getItem("diymhq.lessonLang") || "", lessonOpen: {}, lessonSaves: {}, lessonStock: [], lessonTaken: new Set(), lessonTaking: false, roles: {}, revealed: new Set(),
     limits: { n: 0, saved: {}, edits: {}, saving: false, failed: false, savedAt: 0 },
     calMonth: null, tables: {}, loadedAt: null
   };
@@ -1013,7 +1013,8 @@
   // ---------- language lessons ----------
   // Each lesson is one issue with the label "lesson" (closed as "not planned", so it never shows as a task).
   // Its body holds two ```json blocks: the lesson, written by Mai, and what Luka did, written by this page. Format: CLAUDE.md.
-  const LESSON_LABEL = "lesson";
+  // Lessons that also have the label "lesson-ready" are prepared ahead and stay hidden until Luka clicks "Get my next lesson".
+  const LESSON_LABEL = "lesson", STOCK_LABEL = "lesson-ready";
   const LANGS = {
     ja: { name: "Japanese", flag: "jp", reading: "Romaji", voice: "ja" },
     nl: { name: "Dutch", flag: "nl", reading: "Pronunciation", voice: "nl" }
@@ -1026,9 +1027,26 @@
   }
   // A list asked for before the last save is out of date, so that lesson keeps what is on the page.
   function readLessons(raw, asked) {
-    const now = Object.fromEntries(state.lessons.map(l => [l.issue, l]));
-    state.lessons = raw.map(parseLesson).map(l => { const s = state.lessonSaves[l.issue]; return s && now[l.issue] && (s.saving || s.savedAt > asked) ? now[l.issue] : l; })
-      .sort((a, b) => (a.n || 0) - (b.n || 0) || a.issue - b.issue);
+    const now = Object.fromEntries(state.lessons.map(l => [l.issue, l])), byN = (a, b) => (a.n || 0) - (b.n || 0) || a.issue - b.issue;
+    const waiting = i => i.labels.some(l => (l.name || l) === STOCK_LABEL) && !state.lessonTaken.has(i.number);
+    state.lessonStock = raw.filter(waiting).map(parseLesson).filter(l => !l.broken).sort(byN);
+    state.lessons = raw.filter(i => !waiting(i)).map(parseLesson).map(l => { const s = state.lessonSaves[l.issue]; return s && now[l.issue] && (s.saving || s.savedAt > asked) ? now[l.issue] : l; })
+      .sort(byN);
+  }
+  // Taking a prepared lesson = removing its label. 404 means another tab already took it, which is fine.
+  async function takeLesson(lang) {
+    const l = state.lessonStock.find(x => x.lang === lang);
+    if (!l || state.lessonTaking) return null;
+    state.lessonTaking = true;
+    try {
+      await gh(`${REPO}/issues/${l.issue}/labels/${STOCK_LABEL}`, { method: "DELETE" }).catch(e => { if (e.status !== 404) throw e; });
+      state.lessonTaken.add(l.issue);
+      state.lessonStock = state.lessonStock.filter(x => x.issue !== l.issue);
+      if (!state.lessons.some(x => x.issue === l.issue)) state.lessons = [...state.lessons, l].sort((a, b) => (a.n || 0) - (b.n || 0) || a.issue - b.issue);
+      return l;
+    } catch (e) {
+      toast(`The next lesson could not be opened. Try again. ${e.message}`, true); return null;
+    } finally { state.lessonTaking = false; }
   }
   const lessonSave = n => state.lessonSaves[n] || (state.lessonSaves[n] = { ops: [], saving: false, failed: false, savedAt: 0 });
   const lessonOps = (done, ops) => ops.reduce((d, f) => f(d), { ...done, answers: { ...done.answers } });
@@ -1151,7 +1169,9 @@
   function lessonHtml(l) {
     if (l.broken) return `<div class="empty">This lesson can't be read. Ask Shoko to fix it (issue #${l.issue}).</div>`;
     const d = lessonDone(l), sc = lessonScore(l, d), ask = d.answers.ask, draft = state.drafts["L" + l.issue + ".ask"];
-    const next = lessonsIn(l.lang).find(x => x.issue !== l.issue && !x.broken && !lessonDone(x).at);
+    // Next = the lowest number after this one, prepared or already on the page. A lesson left open never blocks the button.
+    const unfinished = lessonsIn(l.lang).filter(x => x.issue !== l.issue && !x.broken && !lessonDone(x).at), waiting = state.lessonStock.filter(x => x.lang === l.lang), stock = waiting.length;
+    const later = unfinished.find(x => x.n > l.n), next = later && !(stock && waiting[0].n < later.n) ? later : null, left = next ? null : unfinished[0];
     const pref = (k, label) => `<button type="button" class="chip all ${lessonPref(k) ? "on" : ""}" data-pref="${k}" aria-pressed="${lessonPref(k)}">${label}</button>`;
     return `<header class="lhead"><div class="muted">Lesson ${esc(l.n)} · ${esc(l.level || "")}</div><h2 lang="${l.lang}">${esc(l.title)}</h2>${l.titleEn ? `<div class="muted">${esc(l.titleEn)}</div>` : ""}${l.goal ? `<p>${esc(l.goal)}</p>` : ""}
         <div class="lprog"><div role="progressbar" aria-label="Lesson progress" aria-valuemin="0" aria-valuemax="${sc.all}" aria-valuenow="${sc.tried}"><i style="width:${sc.all ? Math.round(100 * sc.tried / sc.all) : 0}%"></i></div><span>${sc.tried} of ${sc.all} answered</span></div>
@@ -1160,20 +1180,28 @@
       <footer class="lfoot">${d.at ? `<div class="ldone"><b>Lesson finished.</b> Correct ${sc.right} of ${sc.graded}.</div>` : ""}
         <div class="lbar">${d.at ? "" : `<button type="button" class="btn primary" data-lact="finish">Finish lesson</button>`}
           ${d.at && next ? `<button type="button" class="btn primary" data-lesson="${next.issue}">Next: ${esc(next.title)}</button>` : ""}
+          ${d.at && !next && stock ? `<button type="button" class="btn primary" data-lact="next">Get my next lesson</button>` : ""}
+          ${d.at && left ? `<button type="button" class="btn" data-lesson="${left.issue}">Also open: ${esc(left.n)}. ${esc(left.title)}</button>` : ""}
           ${d.at ? `<button type="button" class="btn" data-lact="again">Do it again</button>` : ""}</div>
+        ${d.at && !next ? `<div class="lstock muted">${stock ? `${stock} more ${LANGS[l.lang].name} ${stock === 1 ? "lesson is" : "lessons are"} ready for you.` : `No new ${LANGS[l.lang].name} lesson is ready right now. Mai prepares new ones each morning, by about 9:00.`}</div>` : ""}
         <details class="ask" ${draft ? "open" : ""}><summary>${ask ? "Change your question" : "Ask Mai about this lesson"}</summary>
           <form class="qrow" data-form="ask"><textarea class="qin" data-k="ask" rows="2" placeholder="What is unclear, or what do you want more of?" aria-label="Your question about this lesson">${esc(draft ?? "")}</textarea><button class="btn primary">Send</button></form></details>
         ${ask ? `<div class="asked"><b>You asked:</b> ${esc(ask.a)} ${ask.fix ? `<div class="lfix"><b>Mai:</b> ${esc(ask.fix)}</div>` : `<span class="muted">Mai answers by the next morning.</span>`}</div>` : ""}</footer>`;
   }
   const lessonsIn = lang => state.lessons.filter(l => l.lang === lang);
+  // Where he is: the first open lesson after the last finished one, or that finished one (with its button for the next).
+  function lessonNow(list) {
+    const ok = list.filter(l => !l.broken), last = ok.filter(l => lessonDone(l).at).pop();
+    return ok.find(l => !lessonDone(l).at && (!last || l.n > last.n)) || last || list[list.length - 1];
+  }
   function renderLessons() {
     const box = $("#lessons"), langs = Object.keys(LANGS).filter(k => lessonsIn(k).length);
     if (!langs.includes(state.lessonLang)) state.lessonLang = langs[0] || "";
     const lang = state.lessonLang, list = lessonsIn(lang), isDone = l => !!lessonDone(l).at;
-    const cur = list.find(l => l.issue === state.lessonOpen[lang]) || list.find(l => !isDone(l)) || list[list.length - 1];
+    const cur = list.find(l => l.issue === state.lessonOpen[lang]) || lessonNow(list);
     if (!cur) { box.innerHTML = `<div class="empty">The lessons can't be read. Ask Shoko to fix them.</div>`; return; }
     state.lessonOpen[lang] = cur.issue; // stays open after "Finish", until another lesson is picked
-    box.innerHTML = `<div class="llangs">${langs.map(k => { const ls = lessonsIn(k), at = ls.find(l => !isDone(l)) || ls[ls.length - 1];
+    box.innerHTML = `<div class="llangs">${langs.map(k => { const ls = lessonsIn(k), at = lessonNow(ls);
         return `<button class="llang ${k === lang ? "on" : ""}" data-lang="${k}" aria-pressed="${k === lang}"><img src="flags/${LANGS[k].flag}.svg" alt=""><span><b>${LANGS[k].name}</b><small>${esc(at.level || "")}</small></span><small class="lcount">${ls.filter(isDone).length} of ${ls.length} done</small></button>`; }).join("")}</div>
       <article class="rcard lesson rbody ${lessonPref("hider") ? "hide-r" : ""} ${lessonPref("hideen") ? "hide-en" : ""}" data-n="${cur.issue}">${lessonHtml(cur)}</article>
       ${list.length > 1 ? `<h3>All ${LANGS[lang].name} lessons</h3><div class="llist">${list.map(l => `<button data-lesson="${l.issue}" class="${l === cur ? "on" : ""}"><span>${esc(l.n)}. ${esc(l.title || "Lesson")}</span><small>${isDone(l) ? "✓ Finished" : lessonScore(l, lessonDone(l)).tried ? "Started" : "New"}</small></button>`).join("")}</div>` : ""}`;
@@ -1208,6 +1236,7 @@
       else if ("role" in v) { state.roles[`${l.issue}.${v.si}`] = v.role; [...state.revealed].filter(x => x.startsWith(`${l.issue}.${v.si}.`)).forEach(x => state.revealed.delete(x)); redraw(); }
       else if (v.lact === "finish") { changeLesson(l, d => ({ ...d, at: new Date().toISOString() })); redraw(); }
       else if (v.lact === "again") { changeLesson(l, d => ({ answers: d.answers.ask ? { ask: d.answers.ask } : {}, at: "", rounds: d.rounds + 1 })); redraw(); $("#lessons").scrollIntoView({ block: "start" }); }
+      else if (v.lact === "next") { b.disabled = true; b.textContent = "Opening..."; takeLesson(l.lang).then(x => { if (!$("#lessons")) return; if (x && state.lessonLang === x.lang) open(x.issue); else redraw(); }); }
       else if (v.lact === "retry") saveLesson(l);
     };
     box.oninput = e => { if (e.target.dataset.k) state.drafts["L" + cur.issue + "." + e.target.dataset.k] = e.target.value; };
