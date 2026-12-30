@@ -497,6 +497,7 @@ table.data td.n, table.data th.n { text-align: right; font-variant-numeric: tabu
 .llang b, .llang span small { display: block; }
 .llang small { color: var(--text-2); font-size: calc(13px * var(--fs, 1)); }
 .lcount { white-space: nowrap; }
+.lvocab { align-self: flex-start; padding: 6px 2px; color: var(--text); font-weight: 600; text-underline-offset: 3px; font-size: calc(15px * var(--fs, 1)); }
 .lesson { padding: 24px 28px; gap: 32px; line-height: 1.5; }
 .lesson p { margin: 0; }
 .lhead, .lfoot { display: flex; flex-direction: column; gap: 10px; }
@@ -517,7 +518,7 @@ table.data td.n, table.data th.n { text-align: right; font-variant-numeric: tabu
 .say { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; min-width: 40px; height: 40px; padding: 0 10px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); color: #1b64be; cursor: pointer; font-size: .85em; font-weight: 600; }
 .say:hover { background: #e8f1fc; }
 .say.off { visibility: hidden; }
-.lesson button:focus-visible, .llang:focus-visible, .llist button:focus-visible { outline: 2px solid #1b64be; outline-offset: 2px; }
+.lesson button:focus-visible, .llang:focus-visible, .lvocab:focus-visible, .llist button:focus-visible { outline: 2px solid #1b64be; outline-offset: 2px; }
 .lt { font-weight: 600; }
 .lt:lang(ja), .lq span:lang(ja) { font-family: "Yu Gothic UI", "Hiragino Sans", "Noto Sans JP", Meiryo, sans-serif; }
 .big .lt { font-size: 1.3em; line-height: 1.35; }

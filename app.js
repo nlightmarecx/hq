@@ -1015,6 +1015,8 @@
   // Its body holds two ```json blocks: the lesson, written by Mai, and what Luka did, written by this page. Format: CLAUDE.md.
   // Lessons that also have the label "lesson-ready" are prepared ahead and stay hidden until Luka clicks "Get my next lesson".
   const LESSON_LABEL = "lesson", STOCK_LABEL = "lesson-ready";
+  // Private page with every word from the lessons; Mai refreshes it each morning (see CLAUDE.md).
+  const VOCAB_URL = "https://claude.ai/artifact/2QZBuWb2U86LSuiKoFaWfq";
   const LANGS = {
     ja: { name: "Japanese", flag: "jp", reading: "Romaji", voice: "ja" },
     nl: { name: "Dutch", flag: "nl", reading: "Pronunciation", voice: "nl" }
@@ -1203,6 +1205,7 @@
     state.lessonOpen[lang] = cur.issue; // stays open after "Finish", until another lesson is picked
     box.innerHTML = `<div class="llangs">${langs.map(k => { const ls = lessonsIn(k), at = lessonNow(ls);
         return `<button class="llang ${k === lang ? "on" : ""}" data-lang="${k}" aria-pressed="${k === lang}"><img src="flags/${LANGS[k].flag}.svg" alt=""><span><b>${LANGS[k].name}</b><small>${esc(at.level || "")}</small></span><small class="lcount">${ls.filter(isDone).length} of ${ls.length} done</small></button>`; }).join("")}</div>
+      <a class="lvocab" href="${VOCAB_URL}#${LANGS[lang].name.toLowerCase()}" target="_blank" rel="noopener">${LANGS[lang].name} vocabulary ↗</a>
       <article class="rcard lesson rbody ${lessonPref("hider") ? "hide-r" : ""} ${lessonPref("hideen") ? "hide-en" : ""}" data-n="${cur.issue}">${lessonHtml(cur)}</article>
       ${list.length > 1 ? `<h3>All ${LANGS[lang].name} lessons</h3><div class="llist">${list.map(l => `<button data-lesson="${l.issue}" class="${l === cur ? "on" : ""}"><span>${esc(l.n)}. ${esc(l.title || "Lesson")}</span><small>${isDone(l) ? "✓ Finished" : lessonScore(l, lessonDone(l)).tried ? "Started" : "New"}</small></button>`).join("")}</div>` : ""}`;
     paintLessonSave(cur.issue);
