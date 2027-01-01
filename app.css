@@ -569,6 +569,21 @@ table.data td.n, table.data th.n { text-align: right; font-variant-numeric: tabu
 .llist button:hover, .llist .on { background: var(--bg); }
 .llist .on { font-weight: 600; }
 .llist small { color: var(--text-2); white-space: nowrap; font-weight: 400; }
+/* Subjects taught in English: the meaning is as important as the term */
+.plain .lword .le, .plain .lmodel .lex .lt, .plain .lcheck .lex .lt { color: var(--text); font-size: 1em; font-weight: 400; }
+.plain .lex .lt { font-weight: 400; color: var(--text-2); }
+.plain .ltalk .lt { font-weight: 400; }
+.plain .big .lt { font-size: 1.1em; }
+.plain .lnote { background: var(--bg); color: var(--text); font-size: 1em; }
+.plain .lnote table { border-collapse: collapse; margin: 8px 0; }
+.plain .lnote th, .plain .lnote td { border: 1px solid var(--line); padding: 6px 12px; text-align: left; background: var(--surface); }
+.plain .lopt { text-align: left; }
+.lteach { display: flex; align-items: center; gap: 10px; font-size: .9em; }
+.lwarn { padding: 10px 14px; border-radius: 10px; background: var(--warn-bg); font-size: .88em; }
+.lsrc { font-size: .88em; }
+.lsrc h4 { margin: 0 0 6px; }
+.lsrc ul { margin: 0 0 6px; padding-left: 20px; }
+.lsrc .muted { color: var(--text-2); }
 @media (max-width: 900px) { .mai { grid-template-columns: minmax(0, 1fr); } .mai > .pcard { order: 1; } } /* on a phone the page itself comes first */
 @media (max-width: 640px) {
   .lesson { padding: 18px 16px; gap: 28px; }
