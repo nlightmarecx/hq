@@ -735,7 +735,7 @@
 
   // ---------- Sakurajima tab ----------
   // Each brief is cut into its sections, and every section has its own page: today's on top, earlier days folded below.
-  const MAI_PAGES = [["news", "Industry news"], ["fashion", "Fashion"], ["stocks", "Stocks"], ["lessons", "Founder lessons"], ["languages", "Japanese and Dutch"], ["reading", "Essays"], ["fitness", "Fitness"], ["other", "Other"]];
+  const MAI_PAGES = [["news", "Industry news"], ["fashion", "Fashion"], ["stocks", "Stocks"], ["lessons", "Founder lessons"], ["languages", "Languages"], ["reading", "Essays"], ["fitness", "Fitness"], ["other", "Other"]];
   const maiPageOf = name =>
     /stock|invest|market/i.test(name) ? "stocks" : /japanese|dutch|language/i.test(name) ? "languages" : /lesson|founder/i.test(name) ? "lessons"
     : /learning|essay|reading/i.test(name) ? "reading" : /fitness|workout|training/i.test(name) ? "fitness" : /fashion/i.test(name) ? "fashion" : /news|tech|chess|making|design/i.test(name) ? "news" : "other";
