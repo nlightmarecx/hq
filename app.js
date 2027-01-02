@@ -1595,7 +1595,9 @@ Answer with one JSON object and nothing else:
     { name: "Kids create and earn", about: "Kids make games or run a business", groups: {
       "Make with AI": ["✨✏️", "#4f5bd5", "#e3e5fb", "#2b3488"],
       "Minecraft and Roblox": ["🎮🧱", "#5d7183", "#e4e9ee", "#35444f"],
-      "Kids run a business": ["🧒💰", "#8a6d5b", "#efe6e0", "#553f32"] } }
+      "Kids run a business": ["🧒💰", "#8a6d5b", "#efe6e0", "#553f32"] } },
+    { name: "Kickstarter", about: "Campaigns to learn from before we launch our own", groups: {
+      "Kickstarter campaigns": ["🚀💵", "#0b8a6a", "#d6f2ea", "#07503e"] } }
   ];
   // A category that isn't listed above still shows, in a last section, until it gets its own place.
   const compSections = () => {

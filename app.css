@@ -383,6 +383,10 @@ table.data td.n, table.data th.n { text-align: right; font-variant-numeric: tabu
 .gcount { margin-left: auto; font-size: calc(13px * var(--fs, 1)); font-weight: 600; }
 .cgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .csec { padding: 0; overflow: hidden; border-top: 5px solid var(--g); }
+/* A category alone in its section takes the whole row, with its companies side by side. */
+.csec:only-child { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; row-gap: 0; align-items: start; }
+@media (min-width: 701px) { .csec:only-child .ccard { border-bottom: 0; } }
+.csec:only-child .cgroup { grid-column: 1 / -1; }
 .csec .cgroup { display: flex; align-items: center; gap: 10px; margin: 0; padding: 10px 14px; background: var(--gl); color: var(--gt); font-size: calc(17px * var(--fs, 1)); font-weight: 700; }
 .cgroup .gicon { font-size: 1.3em; line-height: 1; }
 .gicon { white-space: nowrap; }
