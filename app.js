@@ -1276,11 +1276,11 @@ Answer with one JSON object and nothing else:
           <form class="qrow" data-form="ask"><textarea class="qin" data-k="ask" rows="2" placeholder="What is unclear, or what do you want more of?" aria-label="Your question about this lesson">${esc(draft ?? "")}</textarea><button class="btn primary">Send</button></form></details>
         ${ask ? `<div class="asked"><b>You asked:</b> ${esc(ask.a)} ${ask.fix ? `<div class="lfix"><b>Mai:</b> ${esc(ask.fix)}</div>` : `<span class="muted">Mai answers by the next morning.</span>`}</div>` : ""}</footer>`;
   }
-  const lessonsIn = lang => state.lessons.filter(l => l.lang === lang);
+  const lessonsIn = lang => state.lessons.filter(l => l.lang === lang).sort((a, b) => placeOf(a) - placeOf(b));
   // Where he is: the first open lesson after the last finished one, or that finished one (with its button for the next).
   function lessonNow(list) {
     const ok = list.filter(l => !l.broken), last = ok.filter(l => lessonDone(l).at).pop();
-    return ok.find(l => !lessonDone(l).at && (!last || l.n > last.n)) || last || list[list.length - 1];
+    return ok.find(l => !lessonDone(l).at && (!last || placeOf(l) > placeOf(last))) || last || list[list.length - 1];
   }
   function renderLessons() {
     const box = $("#lessons"), langs = Object.keys(LANGS).filter(k => LANGS[k].page === state.maiPage && lessonsIn(k).length), course = LANGS[langs[0]].course;
@@ -1390,7 +1390,10 @@ Answer with one JSON object and nothing else:
   // all topics on the left, then one topic in parts with a running story, worked examples to do yourself, a practice quiz and key terms.
   // They share the issues, saving and "ready" label of the language lessons. Format: CLAUDE.md, "Courses".
   const COURSES = {
+    // A unit's topics are numbered on from the unit above it. A third value sets its first number instead: "Your own money" came
+    // later (Luka, 2027-01-02) and stands on top, while the posted topics keep their numbers.
     biz: { units: [
+      ["Your own money", ["How many weeks does my money last?", "My money or the company's?", "Bills, subscriptions and dates", "The day money arrives", "Money basics for the US"], 41],
       ["Financial accounting", ["The accounting equation", "The income statement", "Profit is not cash", "The balance sheet", "The cash flow statement", "Debits and credits", "Inventory and cost of goods", "Depreciation", "Reading three statements together", "Test 1"]],
       ["Managerial accounting", ["Fixed and variable costs", "Contribution margin", "Break-even point", "The cost of one piece", "Setting a price", "Making a budget", "Plan and result", "Make it or buy it", "Should we take this order?", "Test 2"]],
       ["Financial management", ["Cash runway", "Working capital", "The time value of money", "Is this machine worth it?", "Debt or equity", "The cost of capital", "Key ratios", "Making a forecast", "What investors look at", "Test 3"]],
@@ -1404,6 +1407,10 @@ Answer with one JSON object and nothing else:
       ["Investors and funding", ["LLC or C-Corp", "Cap table and dilution", "The SAFE", "The convertible note", "Term sheets", "Liquidation preference", "Board and control", "Rules for raising money", "Grant contracts"]]
     ] }
   };
+  Object.values(COURSES).forEach(C => { let n = 0; C.units = C.units.map(([name, topics, from]) => { const first = from || n + 1; if (!from) n += topics.length; return { name, topics, from: first, to: first + topics.length - 1 }; }); });
+  // Where a lesson stands: a course follows its outline, a language its lesson numbers.
+  const placeOf = l => { const C = COURSES[l.lang]; if (!C) return l.n; let at = 0; for (const u of C.units) { if (l.n >= u.from && l.n <= u.to) return at + l.n - u.from + 1; at += u.topics.length; } return at + l.n; };
+  const topicNo = l => { const u = COURSES[l.lang].units.find(u => l.n >= u.from && l.n <= u.to); return u ? l.n - u.from + 1 : l.n; }; // counted inside its unit
   const money = n => `${n < 0 ? "-" : ""}$${Math.abs(Math.round(n * 100) / 100).toLocaleString("en-US")}`;
   const courseItems = l => l.steps.flatMap((s, si) => (s.items || []).map((x, ii) => ({ s, x, k: `${si}.${ii}` })).filter(q => s.type !== "sheet" || q.x.ask !== undefined));
   // "$1,280", "1280", "-300" and "(300)" are all fine.
@@ -1479,16 +1486,16 @@ Answer with one JSON object and nothing else:
     if (l.broken) return `<article class="rcard">This topic can't be read. Ask Shoko to fix it (issue #${l.issue}).</article>`;
     const d = lessonDone(l), C = COURSES[l.lang], sc = lessonScore(l, d), ask = d.answers.ask, draft = state.drafts["L" + l.issue + ".ask"];
     const parts = []; l.steps.forEach((s, si) => { if (s.title || !parts.length) parts.push({ si, title: s.title || "", quiz: s.quiz, steps: [] }); parts[parts.length - 1].steps.push([s, si]); });
-    const isDone = p => !!(d.parts || {})[p.si], stock = state.lessonStock.filter(x => x.lang === l.lang), next = [...lessonsIn(l.lang).filter(x => !x.broken), ...stock].filter(x => x.n > l.n).sort((a, b) => a.n - b.n)[0];
+    const isDone = p => !!(d.parts || {})[p.si], stock = state.lessonStock.filter(x => x.lang === l.lang), next = [...lessonsIn(l.lang).filter(x => !x.broken), ...stock].filter(x => placeOf(x) > placeOf(l)).sort((a, b) => placeOf(a) - placeOf(b))[0];
     const quizScore = p => { const ks = p.steps.flatMap(([s, si]) => (s.items || []).map((x, ii) => d.answers[`${si}.${ii}`])); return `${ks.filter(a => a && a.r === "right").length} of ${ks.length} right`; };
     return `<article class="rcard rbody ctopic lesson" data-n="${l.issue}">
-      <header><div class="muted">${esc(l.level)} · Topic ${esc(l.n)}${l.time ? ` · about ${esc(l.time)} minutes` : ""}</div><h2>${esc(l.title)}</h2><p>${esc(l.goal)}</p>
+      <header><div class="muted">${esc(l.level)} · Topic ${esc(topicNo(l))}${l.time ? ` · about ${esc(l.time)} minutes` : ""}</div><h2>${esc(l.title)}</h2><p>${esc(l.goal)}</p>
         <nav class="ctoc" aria-label="In this topic"><b>In this topic</b><ol>${parts.map(p => `<li><button type="button" data-jump="${p.si}">${esc(p.title)}</button>${isDone(p) ? ` <span class="yes" title="Complete">✓</span>` : ""}</li>`).join("")}</ol></nav>
         ${C.warn ? `<p class="cwarn">${C.warn}</p>` : ""}<span class="lsave muted"></span></header>
       ${parts.map((p, i) => `<section class="tpart" id="part${p.si}"><h3>${p.quiz ? "" : `Part ${i + 1}. `}${esc(p.title)}</h3>${p.steps.map(([s, si]) => courseBlocks[s.type] ? courseBlocks[s.type](l, d, s, si) : "").join("")}
         <div class="cmark">${p.quiz ? `<span>Your score: <b>${quizScore(p)}</b></span>` : ""}<button type="button" class="btn ${isDone(p) ? "cok" : ""}" data-partdone="${p.si}" aria-pressed="${isDone(p)}">${isDone(p) ? "✓ Complete" : "Mark complete"}</button></div></section>`).join("")}
       ${(l.terms || []).length ? `<details class="cterms"><summary>Key terms (${l.terms.length})</summary><dl>${l.terms.map(t => `<dt>${esc(t[0])}</dt><dd>${esc(t[1])}</dd>`).join("")}</dl></details>` : ""}
-      ${(l.src || []).length ? `<div class="csrc"><b>Sources and more to read</b><ul>${l.src.map(x => `<li><a href="${esc(x.u)}" target="_blank" rel="noopener">${esc(x.t)} ↗</a></li>`).join("")}</ul>${l.checked ? `<span class="muted">Checked on ${esc(fmtDate(l.checked))}. The companies and people in this course are made up.</span>` : ""}</div>` : ""}
+      ${(l.src || []).length ? `<div class="csrc"><b>Sources and more to read</b><ul>${l.src.map(x => `<li><a href="${esc(x.u)}" target="_blank" rel="noopener">${esc(x.t)} ↗</a></li>`).join("")}</ul>${l.checked ? `<span class="muted">Checked on ${esc(fmtDate(l.checked))}. Nino and the other people and companies in the story are made up.</span>` : ""}</div>` : ""}
       <footer class="lfoot">${d.at ? `<div class="ldone"><b>Topic finished.</b> ${sc.right} of ${sc.graded} right.</div>` : ""}
         <div class="lbar">${d.at ? "" : `<button type="button" class="btn primary" data-lact="finish">Finish topic</button>`}
           ${d.at && next ? `<button type="button" class="btn primary" ${stock.includes(next) ? `data-take="${next.issue}"` : `data-lesson="${next.issue}"`}>Next topic: ${esc(next.title)}</button>` : ""}
@@ -1499,13 +1506,11 @@ Answer with one JSON object and nothing else:
         ${ask ? `<div class="asked"><b>You asked:</b> ${esc(ask.a)} ${ask.fix ? `<div class="lfix"><b>Makima:</b> ${esc(ask.fix)}</div>` : `<span class="muted">Makima answers by the next morning.</span>`}</div>` : ""}</footer></article>`;
   }
   function outlineHtml(lang, cur) {
-    const C = COURSES[lang], mine = lessonsIn(lang), all = C.units.flatMap(u => u[1]), done = mine.filter(l => lessonDone(l).at).length;
-    let n = 0;
+    const C = COURSES[lang], mine = lessonsIn(lang), all = C.units.flatMap(u => u.topics), done = mine.filter(l => lessonDone(l).at).length;
     return `<div class="phead">${avatar("bd", "lg")}<div><div class="pname">${esc(LANGS[lang].name)}</div><div class="prole">with Makima</div></div></div>
       <div class="lprog"><div role="progressbar" aria-label="Course progress" aria-valuemin="0" aria-valuemax="${all.length}" aria-valuenow="${done}"><i style="width:${Math.round(100 * done / all.length)}%"></i></div><span>${done} of ${all.length}</span></div>
-      ${C.units.map(([name, topics]) => {
-        const from = n + 1; n += topics.length;
-        return `<details class="cunit" ${cur.n >= from && cur.n <= n ? "open" : ""}><summary>${esc(name)}</summary><ol start="${from}">${topics.map((t, i) => {
+      ${C.units.map(({ name, topics, from, to }) => {
+        return `<details class="cunit" ${cur.n >= from && cur.n <= to ? "open" : ""}><summary>${esc(name)}</summary><ol>${topics.map((t, i) => {
           const no = from + i, l = mine.find(x => x.n === no), w = l ? null : state.lessonStock.find(x => x.lang === lang && x.n === no), fin = l && lessonDone(l).at;
           return `<li class="${l === cur ? "on" : ""}">${l ? `<button type="button" data-lesson="${l.issue}" ${l === cur ? `aria-current="page"` : ""}>${esc(l.title)}</button>${fin ? `<span class="yes" title="Finished">✓</span>` : ""}` : w ? `<button type="button" data-take="${w.issue}">${esc(w.title)}</button>` : `<span class="muted">${esc(t)}</span>`}</li>`; }).join("")}</ol></details>`; }).join("")}
       <div class="chint">Grey topics are not written yet.</div>`;
